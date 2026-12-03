@@ -118,6 +118,14 @@ dowhy.gcm.distribution\_change module
    :undoc-members:
    :show-inheritance:
 
+dowhy.gcm.distribution\_change\_linear module
+---------------------------------------------
+
+.. automodule:: dowhy.gcm.distribution_change_linear
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 dowhy.gcm.distribution\_change\_robust module
 ---------------------------------------------
 
