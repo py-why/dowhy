@@ -894,9 +894,9 @@ Index([&#39;hotel&#39;, &#39;is_canceled&#39;, &#39;lead_time&#39;, &#39;arrival
 </div>
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
-/tmp/ipykernel_7136/1229820826.py:3: FutureWarning: Downcasting behavior in `replace` is deprecated and will be removed in a future version. To retain the old behavior, explicitly call `result.infer_objects(copy=False)`. To opt-in to the future behavior, set `pd.set_option(&#39;future.no_silent_downcasting&#39;, True)`
+/tmp/ipykernel_7015/1229820826.py:3: FutureWarning: Downcasting behavior in `replace` is deprecated and will be removed in a future version. To retain the old behavior, explicitly call `result.infer_objects(copy=False)`. To opt-in to the future behavior, set `pd.set_option(&#39;future.no_silent_downcasting&#39;, True)`
   dataset[&#39;different_room_assigned&#39;]= dataset[&#39;different_room_assigned&#39;].replace(0,False)
-/tmp/ipykernel_7136/1229820826.py:5: FutureWarning: Downcasting behavior in `replace` is deprecated and will be removed in a future version. To retain the old behavior, explicitly call `result.infer_objects(copy=False)`. To opt-in to the future behavior, set `pd.set_option(&#39;future.no_silent_downcasting&#39;, True)`
+/tmp/ipykernel_7015/1229820826.py:5: FutureWarning: Downcasting behavior in `replace` is deprecated and will be removed in a future version. To retain the old behavior, explicitly call `result.infer_objects(copy=False)`. To opt-in to the future behavior, set `pd.set_option(&#39;future.no_silent_downcasting&#39;, True)`
   dataset[&#39;is_canceled&#39;]= dataset[&#39;is_canceled&#39;].replace(0,False)
 </pre></div></div>
 </div>
@@ -1303,7 +1303,7 @@ definite conclusion at this stage. Thus assigning rooms different to what a cust
 </div>
 <div class="output_area docutils container">
 <div class="math notranslate nohighlight">
-$\displaystyle 588.4881$</div></div>
+$\displaystyle 588.5771$</div></div>
 </div>
 <p>We now consider the scenario when there were no booking changes and recalculate the expected count.</p>
 <div class="nbinput docutils container">
@@ -1327,7 +1327,7 @@ $\displaystyle 588.4881$</div></div>
 </div>
 <div class="output_area docutils container">
 <div class="math notranslate nohighlight">
-$\displaystyle 572.8962$</div></div>
+$\displaystyle 572.6185$</div></div>
 </div>
 <p>In the 2nd case, we take the scenario when there were booking changes(&gt;0) and recalculate the expected count.</p>
 <div class="nbinput docutils container">
@@ -1351,7 +1351,7 @@ $\displaystyle 572.8962$</div></div>
 </div>
 <div class="output_area docutils container">
 <div class="math notranslate nohighlight">
-$\displaystyle 665.7924$</div></div>
+$\displaystyle 665.7235$</div></div>
 </div>
 <p>There is definitely some change happening when the number of booking changes are non-zero. So it gives us a hint that <em>Booking Changes</em> may be affecting room cancellation.</p>
 <p>But is <em>Booking Changes</em> the only confounding variable? What if there were some unobserved confounders, regarding which we have no information(feature) present in our dataset. Would we still be able to make the same claims as before?</p>
@@ -1437,7 +1437,7 @@ as parameters in the function mentioned below.</p>
 </div>
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
-/tmp/ipykernel_7136/1763256302.py:1: UserWarning: 1 variables are assumed unobserved because they are not in the dataset. Configure the logging level to `logging.WARNING` or higher for additional details.
+/tmp/ipykernel_7015/1763256302.py:1: UserWarning: 1 variables are assumed unobserved because they are not in the dataset. Configure the logging level to `logging.WARNING` or higher for additional details.
   model= dowhy.CausalModel(
 </pre></div></div>
 </div>
@@ -1480,17 +1480,17 @@ Estimand type: EstimandType.NONPARAMETRIC_ATE
 Estimand name: backdoor
 Estimand expression:
             d                                                                  ↪
-──────────────────────────(E[is_canceled|lead_time,required_car_parking_spaces ↪
+──────────────────────────(E[is_canceled|required_car_parking_spaces,hotel,boo ↪
 d[different_room_assigned]                                                     ↪
 
 ↪                                                                              ↪
-↪ ,booking_changes,guests,is_repeated_guest,total_stay,hotel,days_in_waiting_l ↪
+↪ king_changes,days_in_waiting_list,lead_time,guests,total_of_special_requests ↪
 ↪                                                                              ↪
 
 ↪
-↪ ist,total_of_special_requests])
+↪ ,is_repeated_guest,total_stay])
 ↪
-Estimand assumption 1, Unconfoundedness: If U→{different_room_assigned} and U→is_canceled then P(is_canceled|different_room_assigned,lead_time,required_car_parking_spaces,booking_changes,guests,is_repeated_guest,total_stay,hotel,days_in_waiting_list,total_of_special_requests,U) = P(is_canceled|different_room_assigned,lead_time,required_car_parking_spaces,booking_changes,guests,is_repeated_guest,total_stay,hotel,days_in_waiting_list,total_of_special_requests)
+Estimand assumption 1, Unconfoundedness: If U→{different_room_assigned} and U→is_canceled then P(is_canceled|different_room_assigned,required_car_parking_spaces,hotel,booking_changes,days_in_waiting_list,lead_time,guests,total_of_special_requests,is_repeated_guest,total_stay,U) = P(is_canceled|different_room_assigned,required_car_parking_spaces,hotel,booking_changes,days_in_waiting_list,lead_time,guests,total_of_special_requests,is_repeated_guest,total_stay)
 
 ### Estimand : 2
 Estimand name: iv
@@ -1504,17 +1504,17 @@ No such variable(s) found!
 Estimand name: general_adjustment
 Estimand expression:
             d                                                                  ↪
-──────────────────────────(E[is_canceled|required_car_parking_spaces,booking_c ↪
+──────────────────────────(E[is_canceled|required_car_parking_spaces,hotel,mar ↪
 d[different_room_assigned]                                                     ↪
 
 ↪                                                                              ↪
-↪ hanges,guests,is_repeated_guest,total_stay,country,hotel,days_in_waiting_lis ↪
+↪ ket_segment,booking_changes,country,days_in_waiting_list,guests,total_of_spe ↪
 ↪                                                                              ↪
 
 ↪
-↪ t,total_of_special_requests,market_segment])
+↪ cial_requests,is_repeated_guest,total_stay])
 ↪
-Estimand assumption 1, Unconfoundedness: If U→{different_room_assigned} and U→is_canceled then P(is_canceled|different_room_assigned,required_car_parking_spaces,booking_changes,guests,is_repeated_guest,total_stay,country,hotel,days_in_waiting_list,total_of_special_requests,market_segment,U) = P(is_canceled|different_room_assigned,required_car_parking_spaces,booking_changes,guests,is_repeated_guest,total_stay,country,hotel,days_in_waiting_list,total_of_special_requests,market_segment)
+Estimand assumption 1, Unconfoundedness: If U→{different_room_assigned} and U→is_canceled then P(is_canceled|different_room_assigned,required_car_parking_spaces,hotel,market_segment,booking_changes,country,days_in_waiting_list,guests,total_of_special_requests,is_repeated_guest,total_stay,U) = P(is_canceled|different_room_assigned,required_car_parking_spaces,hotel,market_segment,booking_changes,country,days_in_waiting_list,guests,total_of_special_requests,is_repeated_guest,total_stay)
 
 </pre></div></div>
 </div>
@@ -1548,20 +1548,20 @@ Estimand type: EstimandType.NONPARAMETRIC_ATE
 Estimand name: backdoor
 Estimand expression:
             d                                                                  ↪
-──────────────────────────(E[is_canceled|lead_time,required_car_parking_spaces ↪
+──────────────────────────(E[is_canceled|required_car_parking_spaces,hotel,boo ↪
 d[different_room_assigned]                                                     ↪
 
 ↪                                                                              ↪
-↪ ,booking_changes,guests,is_repeated_guest,total_stay,hotel,days_in_waiting_l ↪
+↪ king_changes,days_in_waiting_list,lead_time,guests,total_of_special_requests ↪
 ↪                                                                              ↪
 
 ↪
-↪ ist,total_of_special_requests])
+↪ ,is_repeated_guest,total_stay])
 ↪
-Estimand assumption 1, Unconfoundedness: If U→{different_room_assigned} and U→is_canceled then P(is_canceled|different_room_assigned,lead_time,required_car_parking_spaces,booking_changes,guests,is_repeated_guest,total_stay,hotel,days_in_waiting_list,total_of_special_requests,U) = P(is_canceled|different_room_assigned,lead_time,required_car_parking_spaces,booking_changes,guests,is_repeated_guest,total_stay,hotel,days_in_waiting_list,total_of_special_requests)
+Estimand assumption 1, Unconfoundedness: If U→{different_room_assigned} and U→is_canceled then P(is_canceled|different_room_assigned,required_car_parking_spaces,hotel,booking_changes,days_in_waiting_list,lead_time,guests,total_of_special_requests,is_repeated_guest,total_stay,U) = P(is_canceled|different_room_assigned,required_car_parking_spaces,hotel,booking_changes,days_in_waiting_list,lead_time,guests,total_of_special_requests,is_repeated_guest,total_stay)
 
 ## Realized estimand
-b: is_canceled~different_room_assigned+lead_time+required_car_parking_spaces+booking_changes+guests+is_repeated_guest+total_stay+hotel+days_in_waiting_list+total_of_special_requests
+b: is_canceled~different_room_assigned+required_car_parking_spaces+hotel+booking_changes+days_in_waiting_list+lead_time+guests+total_of_special_requests+is_repeated_guest+total_stay
 Target units: ate
 
 ## Estimate
@@ -1948,58 +1948,33 @@ Increase the number of iterations (max_iter) or scale the data as shown in:
 Please also refer to the documentation for alternative solver options:
     https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression
   n_iter_i = _check_optimize_result(
-/home/runner/.cache/pypoetry/virtualenvs/dowhy-n6DJFijf-py3.11/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py:465: ConvergenceWarning: lbfgs failed to converge (status=1):
-STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT.
-
-Increase the number of iterations (max_iter) or scale the data as shown in:
-    https://scikit-learn.org/stable/modules/preprocessing.html
-Please also refer to the documentation for alternative solver options:
-    https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression
-  n_iter_i = _check_optimize_result(
-/home/runner/.cache/pypoetry/virtualenvs/dowhy-n6DJFijf-py3.11/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py:465: ConvergenceWarning: lbfgs failed to converge (status=1):
-STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT.
-
-Increase the number of iterations (max_iter) or scale the data as shown in:
-    https://scikit-learn.org/stable/modules/preprocessing.html
-Please also refer to the documentation for alternative solver options:
-    https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression
-  n_iter_i = _check_optimize_result(
-/home/runner/.cache/pypoetry/virtualenvs/dowhy-n6DJFijf-py3.11/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py:465: ConvergenceWarning: lbfgs failed to converge (status=1):
-STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT.
-
-Increase the number of iterations (max_iter) or scale the data as shown in:
-    https://scikit-learn.org/stable/modules/preprocessing.html
-Please also refer to the documentation for alternative solver options:
-    https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression
-  n_iter_i = _check_optimize_result(
-/home/runner/.cache/pypoetry/virtualenvs/dowhy-n6DJFijf-py3.11/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py:465: ConvergenceWarning: lbfgs failed to converge (status=1):
-STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT.
-
-Increase the number of iterations (max_iter) or scale the data as shown in:
-    https://scikit-learn.org/stable/modules/preprocessing.html
-Please also refer to the documentation for alternative solver options:
-    https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression
-  n_iter_i = _check_optimize_result(
-/home/runner/.cache/pypoetry/virtualenvs/dowhy-n6DJFijf-py3.11/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py:465: ConvergenceWarning: lbfgs failed to converge (status=1):
-STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT.
-
-Increase the number of iterations (max_iter) or scale the data as shown in:
-    https://scikit-learn.org/stable/modules/preprocessing.html
-Please also refer to the documentation for alternative solver options:
-    https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression
-  n_iter_i = _check_optimize_result(
 </pre></div></div>
 </div>
-<div class="nboutput nblast docutils container">
+<div class="nboutput docutils container">
 <div class="prompt empty docutils container">
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
 Refute: Use a Placebo Treatment
 Estimated effect:-0.262237990548396
-New effect:-8.508119775585354e-05
-p value:0.98
+New effect:0.00011273086290176926
+p value:0.9199999999999999
 
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+/home/runner/.cache/pypoetry/virtualenvs/dowhy-n6DJFijf-py3.11/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py:465: ConvergenceWarning: lbfgs failed to converge (status=1):
+STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT.
+
+Increase the number of iterations (max_iter) or scale the data as shown in:
+    https://scikit-learn.org/stable/modules/preprocessing.html
+Please also refer to the documentation for alternative solver options:
+    https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression
+  n_iter_i = _check_optimize_result(
 </pre></div></div>
 </div>
 </section>
@@ -2023,8 +1998,8 @@ p value:0.98
 <div class="highlight"><pre>
 Refute: Use a subset of data
 Estimated effect:-0.262237990548396
-New effect:-0.2623857027185896
-p value:0.92
+New effect:-0.262268764578465
+p value:0.98
 
 </pre></div></div>
 </div>
