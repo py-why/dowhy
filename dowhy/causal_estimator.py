@@ -650,6 +650,8 @@ class CausalEstimator:
 
                 new_effect = new_estimator.estimate_effect(
                     new_data,
+                    treatment_value=self._treatment_value,
+                    control_value=self._control_value,
                     target_units=self._target_units,
                 )
                 null_estimates[i] = new_effect.value

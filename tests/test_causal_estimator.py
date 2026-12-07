@@ -1,8 +1,11 @@
 import unittest
 import warnings
 
+import numpy as np
+import pandas as pd
 import pytest
 
+from dowhy import CausalModel
 from dowhy.causal_estimator import CausalEstimator
 
 
@@ -142,3 +145,30 @@ def test_estimate_effect_raises_valueerror_for_missing_estimand():
             identified_estimand=estimand,
             method_name="iv.instrumental_variable",
         )
+
+
+def test_bootstrap_significance_uses_treatment_and_control_values():
+    """The null estimates of the bootstrap significance test must use the same treatment and
+    control values as the estimate. For linear regression, scaling the contrast scales the
+    estimate and the null estimates alike, so the p-value must not change."""
+    rng = np.random.RandomState(0)
+    w = rng.normal(size=500)
+    t = w + rng.normal(size=500)
+    y = 0.03 * t + w + rng.normal(size=500)
+    model = CausalModel(data=pd.DataFrame({"w": w, "t": t, "y": y}), treatment="t", outcome="y", common_causes=["w"])
+    estimand = model.identify_effect(proceed_when_unidentifiable=True)
+
+    def p_value(treatment_value):
+        estimate = model.estimate_effect(
+            estimand,
+            method_name="backdoor.linear_regression",
+            treatment_value=treatment_value,
+            control_value=0,
+            method_params={"init_params": {"random_state": 0}, "num_null_simulations": 20},
+        )
+        return estimate.test_stat_significance(method="bootstrap")["p_value"]
+
+    unit_p_value = p_value(1)
+    scaled_p_value = p_value(10)
+    assert not isinstance(unit_p_value, tuple)
+    assert scaled_p_value == float(unit_p_value)
