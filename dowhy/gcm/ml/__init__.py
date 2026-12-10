@@ -1,5 +1,6 @@
-"""This module defines implementations of :class:`~dowhy.gcm.ml.PredictionModel` used by the different
-:class:`~dowhy.gcm.graph.FunctionalCausalModel` implementations, such as :class:`~dowhy.gcm.causal_mechanisms.PostNonlinearModel` or
+"""This module defines implementations of :class:`~dowhy.gcm.ml.PredictionModel` used by the
+different :class:`~dowhy.gcm.causal_mechanisms.FunctionalCausalModel` implementations, such as
+:class:`~dowhy.gcm.causal_mechanisms.PostNonlinearModel` or
 :class:`~dowhy.gcm.causal_mechanisms.AdditiveNoiseModel`.
 """
 
