@@ -650,6 +650,8 @@ class CausalEstimator:
 
                 new_effect = new_estimator.estimate_effect(
                     new_data,
+                    treatment_value=self._treatment_value,
+                    control_value=self._control_value,
                     target_units=self._target_units,
                 )
                 null_estimates[i] = new_effect.value
@@ -884,7 +886,9 @@ def estimate_effect(
     :param estimator: Instance of a CausalEstimator to use
     :param control_value: Value of the treatment in the control group, for effect estimation.  If treatment is multi-variate, this can be a list.
     :param treatment_value: Value of the treatment in the treated group, for effect estimation. If treatment is multi-variate, this can be a list.
-    :param target_units: (Experimental) The units for which the treatment effect should be estimated. This can be of three types. (1) a string for common specifications of target units (namely, "ate", "att" and "atc"), (2) a lambda function that can be used as an index for the data (pandas DataFrame), or (3) a new DataFrame that contains values of the effect_modifiers and effect will be estimated only for this new data.
+    :param target_units: (Experimental) Target population for the effect. Use a supported population name
+        ("ate", "att", "atc", or "ato" for generalized overlap weighting), a function selecting rows of the data,
+        or a DataFrame of effect modifier values at which to estimate the effect.
     :param effect_modifiers: Names of effect modifier variables can be (optionally) specified here too, since they do not affect identification. If None, the effect_modifiers from the CausalModel are used.
     :param fit_estimator: Boolean flag on whether to fit the estimator.
         Setting it to False is useful to estimate the effect on new data using a previously fitted estimator.
