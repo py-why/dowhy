@@ -99,7 +99,8 @@ class EvaluateCausalModelConfig:
                                                  0.05. Consider reducing it to be more strict about falsifying the
                                                  graph.
         :param n_jobs: Number of parallel jobs. Whenever the evaluation method supports parallelization, this parameter
-                       is used.
+                       is used. Note that peak memory grows with the number of parallel jobs, since each job fits its
+                       own models. If memory runs out on large data, consider reducing n_jobs.
         """
         n_jobs = config.default_n_jobs if n_jobs is None else n_jobs
 
@@ -110,8 +111,8 @@ class EvaluateCausalModelConfig:
                 create_hist_gradient_boost_regressor,
                 create_ridge_regressor,
                 partial(create_lasso_regressor, max_iter=10000),
-                create_random_forest_regressor,
-                create_extra_trees_regressor,
+                partial(create_random_forest_regressor, min_samples_leaf=5),
+                partial(create_extra_trees_regressor, min_samples_leaf=5),
                 create_ada_boost_regressor,
             ]
 
@@ -120,7 +121,7 @@ class EvaluateCausalModelConfig:
                 partial(create_logistic_regression_classifier, max_iter=10000),
                 partial(create_polynom_logistic_regression_classifier, max_iter=10000),
                 create_hist_gradient_boost_classifier,
-                create_random_forest_classifier,
+                partial(create_random_forest_classifier, min_samples_leaf=5),
                 create_gaussian_nb_classifier,
                 create_knn_classifier,
                 create_ada_boost_classifier,
