@@ -1,6 +1,7 @@
 import unittest
 import warnings
 
+import numpy as np
 import pytest
 
 from dowhy.causal_estimator import CausalEstimator
@@ -142,3 +143,21 @@ def test_estimate_effect_raises_valueerror_for_missing_estimand():
             identified_estimand=estimand,
             method_name="iv.instrumental_variable",
         )
+
+
+@pytest.mark.parametrize(
+    "estimate_value, expected_p_value",
+    [
+        (97.5, 0.06),  # 3 of 100 null estimates lie above the estimate
+        (3.5, 0.06),  # 3 of 100 null estimates lie below the estimate
+        (50.5, 1.0),  # estimate at the center of the null distribution
+        (200.0, (0, 0.02)),  # more extreme than every null estimate
+    ],
+)
+def test_bootstrap_significance_is_two_sided(estimate_value, expected_p_value):
+    estimator = MockEstimator(None)
+    estimator._bootstrap_null_estimates = CausalEstimator.BootstrapEstimates(
+        np.arange(1.0, 101.0), {"num_null_simulations": 100, "sample_size_fraction": 1}
+    )
+    p_value = estimator._test_significance_with_bootstrap(None, estimate_value, num_null_simulations=100)["p_value"]
+    assert p_value == pytest.approx(expected_p_value)
