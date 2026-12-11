@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from flaky import flaky
+from scipy.stats import norm
 
 from dowhy.causal_estimator import CausalEstimate
 from dowhy.causal_identifier.identified_estimand import IdentifiedEstimand
@@ -115,3 +116,11 @@ def test_choose_variables_empty_pool_false_returns_none():
     """False with empty pool → None."""
     result = choose_variables(False, [])
     assert result is None
+
+
+@pytest.mark.parametrize("estimate_value", [1.8, -1.8])
+def test_normal_distribution_test_is_two_sided(estimate_value):
+    estimate = CausalEstimate(None, None, None, estimate_value, None, None, None, None)
+    simulations = [-1.0, 1.0]  # mean 0, standard deviation 1
+    p_value = perform_normal_distribution_test(estimate, simulations)
+    assert p_value == pytest.approx(2 * norm.sf(1.8))
