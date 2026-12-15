@@ -1,4 +1,3 @@
-import copy
 import logging
 import math
 from typing import Dict, List, Optional, Union
@@ -806,7 +805,6 @@ def sensitivity_e_value(
 
 def _simulate_confounders_effect_once(
     data: pd.DataFrame,
-    orig_data: pd.DataFrame,
     target_estimand: IdentifiedEstimand,
     estimate: CausalEstimate,
     treatment_name: str,
@@ -820,7 +818,7 @@ def _simulate_confounders_effect_once(
     """Execute one simulation with specific kappa_t and kappa_y values."""
     new_data = _include_confounders_effect(
         data,
-        orig_data,
+        data.copy(),  # Perturbed in place, so every simulation needs its own copy
         confounders_effect_on_treatment,
         treatment_name,
         kappa_t_value,
@@ -830,6 +828,9 @@ def _simulate_confounders_effect_once(
         random_state=random_state,
     )
     new_estimator = estimate.estimator.get_new_estimator_object(target_estimand)
+    # Drop any stale propensity scores, as they were computed for the original treatment.
+    if hasattr(new_estimator, "propensity_score_column"):
+        new_data = new_data.drop(columns=[new_estimator.propensity_score_column], errors="ignore")
     new_estimator.fit(
         new_data,
         effect_modifier_names=estimate.estimator._effect_modifier_names,
@@ -899,36 +900,22 @@ def sensitivity_simulation(
     if not isinstance(kappa_t, (list, np.ndarray)) and not isinstance(
         kappa_y, (list, np.ndarray)
     ):  # Deal with single value inputs
-        new_data = copy.deepcopy(data)
-        new_data = _include_confounders_effect(
+        new_effect = _simulate_confounders_effect_once(
             data,
-            new_data,
-            confounders_effect_on_treatment,
+            target_estimand,
+            estimate,
             treatment_name,
-            kappa_t,
-            confounders_effect_on_outcome,
             outcome_name,
+            confounders_effect_on_treatment,
+            confounders_effect_on_outcome,
+            kappa_t,
             kappa_y,
-            random_state=random_state,
+            random_state,
         )
-        new_estimator = estimate.estimator.get_new_estimator_object(target_estimand)
-        new_estimator.fit(
-            new_data,
-            effect_modifier_names=estimate.estimator._effect_modifier_names,
-            **new_estimator._fit_params if hasattr(new_estimator, "_fit_params") else {},
-        )
-        new_effect = new_estimator.estimate_effect(
-            new_data,
-            control_value=estimate.control_value,
-            treatment_value=estimate.treatment_value,
-            target_units=estimate.estimator._target_units,
-        )
-        refute = CausalRefutation(
-            estimate.value, new_effect.value, refutation_type="Refute: Add an Unobserved Common Cause"
-        )
+        refute = CausalRefutation(estimate.value, new_effect, refutation_type="Refute: Add an Unobserved Common Cause")
 
-        refute.new_effect_array = np.array(new_effect.value)
-        refute.new_effect = new_effect.value
+        refute.new_effect_array = np.array(new_effect)
+        refute.new_effect = new_effect
         return refute
 
     else:  # Deal with multiple value inputs
@@ -940,7 +927,6 @@ def sensitivity_simulation(
             # x,y =  np.meshgrid(self.kappa_t, self.kappa_y) # x,y are both MxN
 
             results_matrix = np.zeros((len(kappa_t), len(kappa_y)))  # Matrix to hold all the results of NxM
-            orig_data = copy.deepcopy(data)
 
             # Create list of parameter combinations for parallel execution
             param_combinations = [
@@ -951,7 +937,6 @@ def sensitivity_simulation(
             results = Parallel(n_jobs=n_jobs, verbose=verbose)(
                 delayed(_simulate_confounders_effect_once)(
                     data,
-                    orig_data,
                     target_estimand,
                     estimate,
                     treatment_name,
@@ -1018,7 +1003,6 @@ def sensitivity_simulation(
 
         elif isinstance(kappa_t, (list, np.ndarray)):
             outcomes = np.zeros(len(kappa_t))
-            orig_data = copy.deepcopy(data)
 
             for i in tqdm(
                 range(0, len(kappa_t)),
@@ -1026,35 +1010,24 @@ def sensitivity_simulation(
                 disable=not show_progress_bar,
                 desc="Refuting Estimates: ",
             ):
-                new_data = _include_confounders_effect(
+                outcomes[i] = _simulate_confounders_effect_once(
                     data,
-                    orig_data,
-                    confounders_effect_on_treatment,
+                    target_estimand,
+                    estimate,
                     treatment_name,
-                    kappa_t[i],
-                    confounders_effect_on_outcome,
                     outcome_name,
+                    confounders_effect_on_treatment,
+                    confounders_effect_on_outcome,
+                    kappa_t[i],
                     kappa_y,
-                    random_state=random_state,
+                    random_state,
                 )
-                new_estimator = estimate.estimator.get_new_estimator_object(target_estimand)
-                new_estimator.fit(
-                    new_data,
-                    effect_modifier_names=estimate.estimator._effect_modifier_names,
-                    **new_estimator._fit_params if hasattr(new_estimator, "_fit_params") else {},
-                )
-                new_effect = new_estimator.estimate_effect(
-                    new_data,
-                    control_value=estimate.control_value,
-                    treatment_value=estimate.treatment_value,
-                    target_units=estimate.estimator._target_units,
-                )
-                refute = CausalRefutation(
-                    estimate.value, new_effect.value, refutation_type="Refute: Add an Unobserved Common Cause"
-                )
-                logger.debug(refute)
-                outcomes[i] = refute.new_effect  # Populate the results
 
+            refute = CausalRefutation(
+                estimate.value,
+                outcomes[-1],  # Use last result as representative
+                refutation_type="Refute: Add an Unobserved Common Cause",
+            )
             refute.new_effect_array = outcomes
             refute.new_effect = (np.min(outcomes), np.max(outcomes))
             if plotmethod is None:
@@ -1077,7 +1050,6 @@ def sensitivity_simulation(
 
         elif isinstance(kappa_y, (list, np.ndarray)):
             outcomes = np.zeros(len(kappa_y))
-            orig_data = copy.deepcopy(data)
 
             for i in tqdm(
                 range(0, len(kappa_y)),
@@ -1085,35 +1057,24 @@ def sensitivity_simulation(
                 disable=not show_progress_bar,
                 desc="Refuting Estimates: ",
             ):
-                new_data = _include_confounders_effect(
+                outcomes[i] = _simulate_confounders_effect_once(
                     data,
-                    orig_data,
-                    confounders_effect_on_treatment,
+                    target_estimand,
+                    estimate,
                     treatment_name,
-                    kappa_t,
-                    confounders_effect_on_outcome,
                     outcome_name,
+                    confounders_effect_on_treatment,
+                    confounders_effect_on_outcome,
+                    kappa_t,
                     kappa_y[i],
-                    random_state=random_state,
+                    random_state,
                 )
-                new_estimator = estimate.estimator.get_new_estimator_object(target_estimand)
-                new_estimator.fit(
-                    new_data,
-                    effect_modifier_names=estimate.estimator._effect_modifier_names,
-                    **new_estimator._fit_params if hasattr(new_estimator, "_fit_params") else {},
-                )
-                new_effect = new_estimator.estimate_effect(
-                    new_data,
-                    control_value=estimate.control_value,
-                    treatment_value=estimate.treatment_value,
-                    target_units=estimate.estimator._target_units,
-                )
-                refute = CausalRefutation(
-                    estimate.value, new_effect.value, refutation_type="Refute: Add an Unobserved Common Cause"
-                )
-                logger.debug(refute)
-                outcomes[i] = refute.new_effect  # Populate the results
 
+            refute = CausalRefutation(
+                estimate.value,
+                outcomes[-1],  # Use last result as representative
+                refutation_type="Refute: Add an Unobserved Common Cause",
+            )
             refute.new_effect_array = outcomes
             refute.new_effect = (np.min(outcomes), np.max(outcomes))
             if plotmethod is None:

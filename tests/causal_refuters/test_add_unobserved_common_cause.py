@@ -9,10 +9,12 @@ from pytest import mark
 from scipy.special import expit
 from sklearn.base import clone
 from sklearn.ensemble import GradientBoostingRegressor
+from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import ParameterGrid
 
 import dowhy.datasets
 from dowhy import CausalModel
+from dowhy.causal_refuters.add_unobserved_common_cause import _include_confounders_effect
 from dowhy.causal_refuters.evalue_sensitivity_analyzer import EValueSensitivityAnalyzer
 from dowhy.utils.regression import create_polynomial_function
 
@@ -769,3 +771,116 @@ def test_add_unobserved_common_cause_binary_flip_with_bool_dtype():
         effect_strength_on_outcome=0.5,
     )
     assert np.isfinite(refute.new_effect)
+
+
+def _make_confounded_data(n=2000):
+    rng = np.random.default_rng(20260801)
+    w = rng.normal(size=n)
+    treatment = rng.binomial(1, expit(1.5 * w))
+    outcome = treatment + 2 * w + rng.normal(size=n)
+    return pd.DataFrame({"v0": treatment, "W0": w, "y": outcome})
+
+
+def _estimate_confounded_effect(data, method_name):
+    model = CausalModel(data=data, treatment="v0", outcome="y", common_causes=["W0"])
+    identified_estimand = model.identify_effect(proceed_when_unidentifiable=True)
+    estimate = model.estimate_effect(identified_estimand, method_name=method_name)
+    return model, identified_estimand, estimate
+
+
+def _simulate_unobserved_confounder(model, identified_estimand, estimate, kappa_t, kappa_y, random_state):
+    return model.refute_estimate(
+        identified_estimand,
+        estimate,
+        method_name="add_unobserved_common_cause",
+        simulation_method="direct-simulation",
+        confounders_effect_on_treatment="binary_flip",
+        confounders_effect_on_outcome="linear",
+        effect_strength_on_treatment=kappa_t,
+        effect_strength_on_outcome=kappa_y,
+        random_state=random_state,
+        plotmethod=None,
+    )
+
+
+def _weighting_estimate_with_fresh_scores(data, kappa_t, kappa_y, seed):
+    """Perturb the data as the refuter does, then compute the normalized IPW estimate without using DoWhy."""
+    perturbed = _include_confounders_effect(
+        data,
+        data.copy(),
+        "binary_flip",
+        ["v0"],
+        kappa_t,
+        "linear",
+        ["y"],
+        kappa_y,
+        random_state=np.random.RandomState(seed),
+    )
+    treatment, outcome = perturbed["v0"], perturbed["y"]
+    scores = LogisticRegression().fit(perturbed[["W0"]], treatment).predict_proba(perturbed[["W0"]])[:, 1]
+    scores = np.clip(scores, 0.05, 0.95)  # Default score bounds of PropensityScoreWeightingEstimator
+    return np.average(outcome, weights=treatment / scores) - np.average(outcome, weights=(1 - treatment) / (1 - scores))
+
+
+@pytest.mark.parametrize(
+    "kappa_t, kappa_y",
+    [
+        (0.2, 0.1),
+        (np.array([0.2]), 0.1),
+        (0.2, np.array([0.1])),
+        (np.array([0.2]), np.array([0.1])),
+    ],
+    ids=["scalar", "treatment_range", "outcome_range", "both_ranges"],
+)
+def test_add_unobserved_common_cause_does_not_reuse_stale_propensity_scores(kappa_t, kappa_y):
+    """The scores cached by the original estimation do not describe the perturbed treatment (see also #1728)."""
+    data = _make_confounded_data()
+    expected = _weighting_estimate_with_fresh_scores(data, 0.2, 0.1, seed=1)
+    model, identified_estimand, estimate = _estimate_confounded_effect(data, "backdoor.propensity_score_weighting")
+    assert "propensity_score" in model._data.columns
+
+    refute = _simulate_unobserved_confounder(model, identified_estimand, estimate, kappa_t, kappa_y, random_state=1)
+
+    np.testing.assert_allclose(np.ravel(refute.new_effect_array), [expected], rtol=1e-6)
+
+
+def test_add_unobserved_common_cause_recomputes_user_supplied_propensity_scores():
+    data = _make_confounded_data()
+    expected = _weighting_estimate_with_fresh_scores(data, 0.2, 0.1, seed=1)
+    data["propensity_score"] = expit(1.5 * data["W0"])
+    model, identified_estimand, estimate = _estimate_confounded_effect(data, "backdoor.propensity_score_weighting")
+    data_before = model._data.copy()
+
+    refute = _simulate_unobserved_confounder(model, identified_estimand, estimate, 0.2, 0.1, random_state=1)
+
+    assert refute.new_effect == pytest.approx(expected, rel=1e-6)
+    pd.testing.assert_frame_equal(model._data, data_before)
+
+
+@pytest.mark.parametrize(
+    "kappa_t, kappa_y",
+    [
+        (np.array([0.1, 0.2, 0.1]), 0.5),
+        (0.1, np.array([0.5, 1.0, 0.5])),
+        (np.array([0.1, 0.2]), np.array([0.5, 1.0])),
+    ],
+    ids=["treatment_range", "outcome_range", "both_ranges"],
+)
+def test_add_unobserved_common_cause_range_simulations_are_independent(kappa_t, kappa_y):
+    """Each simulation in a range must perturb the original data, not the output of the previous simulation."""
+    model, identified_estimand, estimate = _estimate_confounded_effect(
+        _make_confounded_data(), "backdoor.linear_regression"
+    )
+
+    # Scalar calls that share a generator draw the same confounders as a single call with a range.
+    random_state = np.random.RandomState(1)
+    expected = [
+        _simulate_unobserved_confounder(model, identified_estimand, estimate, k_t, k_y, random_state).new_effect
+        for k_t in np.atleast_1d(kappa_t)
+        for k_y in np.atleast_1d(kappa_y)
+    ]
+    refute = _simulate_unobserved_confounder(
+        model, identified_estimand, estimate, kappa_t, kappa_y, np.random.RandomState(1)
+    )
+
+    np.testing.assert_allclose(np.ravel(refute.new_effect_array), expected)
