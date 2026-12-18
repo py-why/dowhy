@@ -171,10 +171,8 @@ def perform_normal_distribution_test(estimate, simulations: List):
     # Get the Z Score [(val - mean)/ std_dev ]
     z_score = (estimate.value - mean_refute_values) / std_dev_refute_values
 
-    if z_score > 0:  # Right Tail
-        p_value = 1 - st.norm.cdf(z_score)
-    else:  # Left Tail
-        p_value = st.norm.cdf(z_score)
+    # Two-sided p-value, consistent with perform_bootstrap_test
+    p_value = 2 * st.norm.sf(abs(z_score))
 
     return p_value
 
