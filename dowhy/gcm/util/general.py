@@ -220,24 +220,30 @@ def is_discrete(X: np.ndarray) -> bool:
 def setdiff2d(ar1: np.ndarray, ar2: np.ndarray, assume_unique: bool = False) -> np.ndarray:
     """This method generalizes numpy's setdiff1d to 2d, i.e., it compares vectors for arbitrary length. See
     https://numpy.org/doc/stable/reference/generated/numpy.setdiff1d.html for more details."""
-    if ar1.ndim == ar2.ndim != 2:
+    if ar1.ndim != 2 or ar2.ndim != 2:
         raise ValueError("Only support 2D arrays!")
 
     if ar1.shape[1] != ar2.shape[1]:
         return ar1
 
-    dtype = {"names": ["f{}".format(i) for i in range(ar1.shape[1])], "formats": ar1.shape[1] * [ar1.dtype]}
+    if ar1.shape[1] == 0:
+        if ar1.shape[0] == 0 or ar2.shape[0] > 0:
+            return np.empty((0, 0), dtype=ar1.dtype)
+        return ar1 if assume_unique else ar1[:1]
 
-    if not ar1.flags["C_CONTIGUOUS"]:
-        ar1 = np.ascontiguousarray(ar1)
-    if not ar2.flags["C_CONTIGUOUS"]:
-        ar2 = np.ascontiguousarray(ar2)
+    original_dtype = ar1.dtype
+    common_dtype = np.result_type(ar1.dtype, ar2.dtype)
+    ar1 = np.ascontiguousarray(ar1, dtype=common_dtype)
+    ar2 = np.ascontiguousarray(ar2, dtype=common_dtype)
 
-    return (
+    dtype = {"names": ["f{}".format(i) for i in range(ar1.shape[1])], "formats": ar1.shape[1] * [common_dtype]}
+
+    result = (
         np.setdiff1d(ar1.view(dtype), ar2.view(dtype), assume_unique=assume_unique)
-        .view(ar1.dtype)
+        .view(common_dtype)
         .reshape(-1, ar1.shape[1])
     )
+    return result.astype(original_dtype, copy=False)
 
 
 def means_difference(randomized_predictions: np.ndarray, baseline_values: np.ndarray) -> np.ndarray:
