@@ -829,8 +829,18 @@ def _simulate_confounders_effect_once(
     )
     new_estimator = estimate.estimator.get_new_estimator_object(target_estimand)
     # Drop any stale propensity scores, as they were computed for the original treatment.
-    if hasattr(new_estimator, "propensity_score_column"):
-        new_data = new_data.drop(columns=[new_estimator.propensity_score_column], errors="ignore")
+    propensity_estimator = new_estimator
+    if not hasattr(propensity_estimator, "propensity_score_column"):
+        propensity_estimator = getattr(new_estimator, "propensity_score_model", None)
+    if hasattr(propensity_estimator, "propensity_score_column") and not np.array_equal(
+        new_data[treatment_name].values, data[treatment_name].values
+    ):
+        score_column = propensity_estimator.propensity_score_column
+        if score_column in target_estimand.get_adjustment_set():
+            while propensity_estimator.propensity_score_column in new_data.columns:
+                propensity_estimator.propensity_score_column = "_" + propensity_estimator.propensity_score_column
+        else:
+            new_data = new_data.drop(columns=[score_column], errors="ignore")
     new_estimator.fit(
         new_data,
         effect_modifier_names=estimate.estimator._effect_modifier_names,
