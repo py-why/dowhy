@@ -1,6 +1,6 @@
 
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-[![All Contributors](https://img.shields.io/badge/all_contributors-62-orange.svg?style=flat-square)](#contributors-)
+[![All Contributors](https://img.shields.io/badge/all_contributors-63-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 
 ## Contributors ✨
@@ -91,6 +91,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/lucaluo925"><img src="https://avatars.githubusercontent.com/u/240237312?v=4&size=100" width="100px" height="100px" alt="lucaluo925"/><br /><sub><b>lucaluo925</b></sub></a><br /><a href="https://github.com/py-why/dowhy/commits?author=lucaluo925" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/JoeyTan21"><img src="https://avatars.githubusercontent.com/u/105514503?v=4&size=100" width="100px" height="100px" alt="Joey Tan"/><br /><sub><b>Joey Tan</b></sub></a><br /><a href="https://github.com/py-why/dowhy/commits?author=JoeyTan21" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/VinuraD"><img src="https://avatars.githubusercontent.com/u/31266374?v=4&size=100" width="100px" height="100px" alt="Vinura Dhananjaya"/><br /><sub><b>Vinura Dhananjaya</b></sub></a><br /><a href="https://github.com/py-why/dowhy/commits?author=VinuraD" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://nehal.gg"><img src="https://avatars.githubusercontent.com/u/183489955?v=4&size=100" width="100px" height="100px" alt="nehal-a2z"/><br /><sub><b>nehal-a2z</b></sub></a><br /><a href="https://github.com/py-why/dowhy/commits?author=nehal-a2z" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
