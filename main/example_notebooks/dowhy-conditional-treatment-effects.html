@@ -616,19 +616,19 @@
 <div class="output_area docutils container">
 <div class="highlight"><pre>
          X0        X1   Z0        Z1        W0        W1 W2 W3         v0  \
-0  0.807828 -2.504560  0.0  0.400173  1.119485 -1.388300  2  3   1.226680
-1  1.655406 -0.827669  1.0  0.088814  0.885455 -1.348124  2  3   9.731220
-2  1.919813 -0.748211  0.0  0.637153  2.418668 -0.546648  0  2   7.481282
-3  0.380357  0.617147  1.0  0.561970 -0.135654 -0.564768  1  0  15.494159
-4 -0.973871  0.705602  1.0  0.088115  0.834684 -0.661903  0  1   9.323233
+0 -0.687171  1.384696  1.0  0.861035  0.254648 -0.923930  2  0  25.140634
+1 -0.695231  1.586896  1.0  0.562642 -1.343957 -0.732527  0  2  18.751770
+2  0.341993  0.717294  1.0  0.255277  0.134778  0.095222  2  3  22.009128
+3  0.518081  1.041929  0.0  0.339945  0.699220 -0.413868  1  3  10.999996
+4  0.202986 -0.072222  1.0  0.633634 -0.719461 -1.048200  2  1  22.955804
 
             y
-0   15.540001
-1  100.399472
-2   83.292209
-3  207.185931
-4  111.296526
-True causal estimate is 9.964028946968934
+0  324.506140
+1  256.776746
+2  330.769569
+3  190.787830
+4  246.909736
+True causal estimate is 14.979145591379586
 </pre></div></div>
 </div>
 <div class="nbinput nblast docutils container">
@@ -685,9 +685,9 @@ Estimand type: EstimandType.NONPARAMETRIC_ATE
 Estimand name: backdoor
 Estimand expression:
   d
-─────(E[y|W3,W0,W2,W1])
+─────(E[y|W1,W2,W3,W0])
 d[v₀]
-Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W3,W0,W2,W1,U) = P(y|v0,W3,W0,W2,W1)
+Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W1,W2,W3,W0,U) = P(y|v0,W1,W2,W3,W0)
 
 ### Estimand : 2
 Estimand name: iv
@@ -695,9 +695,9 @@ Estimand expression:
  ⎡                              -1⎤
  ⎢    d        ⎛    d          ⎞  ⎥
 E⎢─────────(y)⋅⎜─────────([v₀])⎟  ⎥
- ⎣d[Z₁  Z₀]    ⎝d[Z₁  Z₀]      ⎠  ⎦
-Estimand assumption 1, As-if-random: If U→→y then ¬(U →→{Z1,Z0})
-Estimand assumption 2, Exclusion: If we remove {Z1,Z0}→{v0}, then ¬({Z1,Z0}→y)
+ ⎣d[Z₀  Z₁]    ⎝d[Z₀  Z₁]      ⎠  ⎦
+Estimand assumption 1, As-if-random: If U→→y then ¬(U →→{Z0,Z1})
+Estimand assumption 2, Exclusion: If we remove {Z0,Z1}→{v0}, then ¬({Z0,Z1}→y)
 
 ### Estimand : 3
 Estimand name: frontdoor
@@ -707,9 +707,9 @@ No such variable(s) found!
 Estimand name: general_adjustment
 Estimand expression:
   d
-─────(E[y|W3,W1,W0,W2])
+─────(E[y|W1,W0,W2,W3])
 d[v₀]
-Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W3,W1,W0,W2,U) = P(y|v0,W3,W1,W0,W2)
+Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W1,W0,W2,W3,U) = P(y|v0,W1,W0,W2,W3)
 
 </pre></div></div>
 </div>
@@ -743,43 +743,43 @@ Estimand type: EstimandType.NONPARAMETRIC_ATE
 Estimand name: backdoor
 Estimand expression:
   d
-─────(E[y|W3,W0,W2,W1])
+─────(E[y|W1,W2,W3,W0])
 d[v₀]
-Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W3,W0,W2,W1,U) = P(y|v0,W3,W0,W2,W1)
+Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W1,W2,W3,W0,U) = P(y|v0,W1,W2,W3,W0)
 
 ## Realized estimand
-b: y~v0+W3+W0+W2+W1+v0*X0+v0*X1
+b: y~v0+W1+W2+W3+W0+v0*X0+v0*X1
 Target units:
 
 ## Estimate
-Mean value: 9.963906777628733
+Mean value: 14.979155831834
 ### Conditional Estimates
 __categorical__X0  __categorical__X1
-(-3.662, -0.607]   (-3.631, -0.931]      1.929315
-                   (-0.931, -0.326]      5.706969
-                   (-0.326, 0.175]       7.973517
-                   (0.175, 0.756]       10.182673
-                   (0.756, 3.54]        13.835999
-(-0.607, -0.0257]  (-3.631, -0.931]      3.146559
-                   (-0.931, -0.326]      6.879419
-                   (-0.326, 0.175]       9.243054
-                   (0.175, 0.756]       11.423335
-                   (0.756, 3.54]        15.293342
-(-0.0257, 0.481]   (-3.631, -0.931]      3.941500
-                   (-0.931, -0.326]      7.714342
-                   (-0.326, 0.175]      10.033611
-                   (0.175, 0.756]       12.242612
-                   (0.756, 3.54]        15.893894
-(0.481, 1.074]     (-3.631, -0.931]      4.683165
-                   (-0.931, -0.326]      8.402747
-                   (-0.326, 0.175]      10.762119
-                   (0.175, 0.756]       13.027496
-                   (0.756, 3.54]        16.625807
-(1.074, 4.157]     (-3.631, -0.931]      5.860071
-                   (-0.931, -0.326]      9.842329
-                   (-0.326, 0.175]      12.094774
-                   (0.175, 0.756]       14.284520
-                   (0.756, 3.54]        18.065699
+(-3.328, -0.354]   (-3.566, -0.267]      2.048776
+                   (-0.267, 0.323]       5.652871
+                   (0.323, 0.811]        8.201073
+                   (0.811, 1.409]       10.556192
+                   (1.409, 4.39]        14.203816
+(-0.354, 0.255]    (-3.566, -0.267]      6.272244
+                   (-0.267, 0.323]      10.003324
+                   (0.323, 0.811]       12.411561
+                   (0.811, 1.409]       14.732031
+                   (1.409, 4.39]        18.617549
+(0.255, 0.777]     (-3.566, -0.267]      8.987910
+                   (-0.267, 0.323]      12.729451
+                   (0.323, 0.811]       14.952606
+                   (0.811, 1.409]       17.388486
+                   (1.409, 4.39]        21.021330
+(0.777, 1.364]     (-3.566, -0.267]     11.492068
+                   (-0.267, 0.323]      15.210044
+                   (0.323, 0.811]       17.616626
+                   (0.811, 1.409]       19.971044
+                   (1.409, 4.39]        23.849526
+(1.364, 5.021]     (-3.566, -0.267]     15.397786
+                   (-0.267, 0.323]      19.577293
+                   (0.323, 0.811]       21.593885
+                   (0.811, 1.409]       23.813686
+                   (1.409, 4.39]        28.181562
 dtype: float64
 </pre></div></div>
 </div>
@@ -825,23 +825,23 @@ Estimand type: EstimandType.NONPARAMETRIC_ATE
 Estimand name: backdoor
 Estimand expression:
   d
-─────(E[y|W3,W0,W2,W1])
+─────(E[y|W1,W2,W3,W0])
 d[v₀]
-Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W3,W0,W2,W1,U) = P(y|v0,W3,W0,W2,W1)
+Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W1,W2,W3,W0,U) = P(y|v0,W1,W2,W3,W0)
 
 ## Realized estimand
-b: y~v0+W3+W0+W2+W1 | X0,X1
+b: y~v0+W1+W2+W3+W0 | X0,X1
 Target units: Data subset defined by a function
 
 ## Estimate
-Mean value: 11.962309547689552
-Effect estimates: [[ 8.83057877]
- [ 9.54845613]
- [ 6.7224975 ]
+Mean value: 20.21568844189936
+Effect estimates: [[20.69047587]
+ [20.34342213]
+ [14.79401497]
  ...
- [16.64415056]
- [15.47337055]
- [11.67053118]]
+ [18.44028284]
+ [12.94392562]
+ [10.35967921]]
 
 </pre></div></div>
 </div>
@@ -858,7 +858,7 @@ Effect estimates: [[ 8.83057877]
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-True causal estimate is 9.964028946968934
+True causal estimate is 14.979145591379586
 </pre></div></div>
 </div>
 <div class="nbinput docutils container">
@@ -893,23 +893,23 @@ Estimand type: EstimandType.NONPARAMETRIC_ATE
 Estimand name: backdoor
 Estimand expression:
   d
-─────(E[y|W3,W0,W2,W1])
+─────(E[y|W1,W2,W3,W0])
 d[v₀]
-Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W3,W0,W2,W1,U) = P(y|v0,W3,W0,W2,W1)
+Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W1,W2,W3,W0,U) = P(y|v0,W1,W2,W3,W0)
 
 ## Realized estimand
-b: y~v0+W3+W0+W2+W1 | X0,X1
+b: y~v0+W1+W2+W3+W0 | X0,X1
 Target units:
 
 ## Estimate
-Mean value: 9.959734439834175
-Effect estimates: [[ 0.34903261]
- [ 8.85134544]
- [ 9.58418104]
+Mean value: 14.867600526059114
+Effect estimates: [[12.78450802]
+ [13.65653115]
+ [14.71987678]
  ...
- [11.72135021]
- [ 9.6848488 ]
- [15.708929  ]]
+ [17.50436043]
+ [10.74814979]
+ [10.37833689]]
 
 </pre></div></div>
 </div>
@@ -954,28 +954,28 @@ Estimand type: EstimandType.NONPARAMETRIC_ATE
 Estimand name: backdoor
 Estimand expression:
   d
-─────(E[y|W3,W0,W2,W1])
+─────(E[y|W1,W2,W3,W0])
 d[v₀]
-Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W3,W0,W2,W1,U) = P(y|v0,W3,W0,W2,W1)
+Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W1,W2,W3,W0,U) = P(y|v0,W1,W2,W3,W0)
 
 ## Realized estimand
-b: y~v0+W3+W0+W2+W1 | X0,X1
+b: y~v0+W1+W2+W3+W0 | X0,X1
 Target units: ate
 
 ## Estimate
-Mean value: 9.91461498662782
-Effect estimates: [[ 0.49079512]
- [ 8.80973598]
- [ 9.5242226 ]
+Mean value: 14.870099948879137
+Effect estimates: [[12.74330645]
+ [13.60474076]
+ [14.71459613]
  ...
- [11.62564776]
- [ 9.65124036]
- [15.54129143]]
-95.0% confidence interval: [[[ 0.18763811  8.7157384   9.42723419 ... 11.62435187  9.66046833
-   15.58325063]]
+ [17.48814402]
+ [10.78827889]
+ [10.47751985]]
+95.0% confidence interval: [[[12.65454807 13.51659118 14.74967619 ... 17.54946181 10.72989919
+   10.29238236]]
 
- [[ 0.50614902  8.92179739  9.66015996 ... 11.79612816  9.78526087
-   15.85790028]]]
+ [[12.98574784 13.88301388 14.89643942 ... 17.7416426  10.90158164
+   10.71993428]]]
 
 </pre></div></div>
 </div>
@@ -1008,16 +1008,16 @@ Effect estimates: [[ 0.49079512]
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-[[12.00150112]
- [10.18798607]
- [12.24095227]
- [10.36755923]
- [13.32627715]
- [13.11174316]
- [14.30439776]
- [11.873808  ]
- [11.54516643]
- [11.91510692]]
+[[11.10508991]
+ [15.99864389]
+ [11.91121832]
+ [14.43698858]
+ [10.71988366]
+ [18.73876052]
+ [16.27561835]
+ [16.35037153]
+ [12.45809193]
+ [16.67621234]]
 </pre></div></div>
 </div>
 </section>
@@ -1036,7 +1036,7 @@ Effect estimates: [[ 0.49079512]
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-&lt;econml.dml.dml.DML object at 0x7f55a835bc50&gt;
+&lt;econml.dml.dml.DML object at 0x7f95e1caa950&gt;
 </pre></div></div>
 </div>
 </section>
@@ -1071,17 +1071,17 @@ Effect estimates: [[ 0.49079512]
 <div class="output_area docutils container">
 <div class="highlight"><pre>
             X0        X1   Z0        W0        W1        W2        W3  v0  y
-0     0.065219  0.233798  1.0 -0.325102 -1.431365  1.039006 -0.549742   1  1
-1    -0.376870  0.952566  0.0  0.166906  1.341974  1.479820 -1.690039   1  1
-2     0.878543 -0.780886  1.0 -0.652604 -0.946560  0.811745  1.240069   1  1
-3    -0.009975 -1.195866  0.0  0.336253  0.065849 -0.259034  0.257876   1  1
-4     0.843757 -1.314245  1.0 -0.811698  0.652126 -0.304806 -2.260399   1  1
+0     0.762353  1.504094  0.0 -0.926109  0.133729 -0.562660 -1.069821   0  0
+1    -0.703807  0.084511  0.0  0.256433 -1.568369  0.165758 -1.481960   0  0
+2     0.450959 -0.060987  0.0 -1.047222 -0.744192  0.076333 -0.568653   0  0
+3    -1.164490 -1.394906  0.0 -0.524364 -1.461864 -0.548336  1.308501   0  0
+4     1.674868  0.173363  0.0 -0.896063 -1.550655 -1.613999  1.589633   0  1
 ...        ...       ...  ...       ...       ...       ...       ...  .. ..
-9995  0.143043  1.479192  0.0 -1.669595 -2.263058 -0.849206  0.131333   0  0
-9996 -1.312347 -0.020599  1.0 -1.772124 -1.376644  1.117008 -0.452059   1  0
-9997  1.774638 -0.191752  0.0  0.560326  0.624740  1.136663  0.933218   1  1
-9998  0.128277  0.102290  0.0 -1.460901  0.169490  0.072667 -0.669245   0  0
-9999 -0.125296 -0.056934  0.0 -0.599699 -1.929111 -1.076901 -1.567590   0  0
+9995  0.855416  0.692749  1.0 -0.902684 -1.805698  0.160384  1.494719   1  1
+9996 -0.334185  0.443109  0.0 -2.049340  0.866356  1.536801 -0.082631   0  0
+9997  1.105983 -0.196883  0.0 -2.289339 -0.612336 -2.399605  0.725706   0  0
+9998  1.755645  0.117530  0.0 -1.980833 -0.926119  1.703461 -0.269074   0  0
+9999 -0.348538  1.573045  1.0 -0.525703 -1.073804  0.586890  0.638502   1  1
 
 [10000 rows x 9 columns]
 </pre></div></div>
@@ -1121,25 +1121,25 @@ Estimand type: EstimandType.NONPARAMETRIC_ATE
 Estimand name: backdoor
 Estimand expression:
   d
-─────(E[y|W3,W0,W2,W1])
+─────(E[y|W1,W2,W3,W0])
 d[v₀]
-Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W3,W0,W2,W1,U) = P(y|v0,W3,W0,W2,W1)
+Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W1,W2,W3,W0,U) = P(y|v0,W1,W2,W3,W0)
 
 ## Realized estimand
-b: y~v0+W3+W0+W2+W1 | X0,X1
+b: y~v0+W1+W2+W3+W0 | X0,X1
 Target units: ate
 
 ## Estimate
-Mean value: 0.4310058148148197
-Effect estimates: [[0.56158882]
- [0.64016757]
- [0.47976989]
+Mean value: 0.7324068870734576
+Effect estimates: [[0.7640425 ]
+ [0.71068461]
+ [0.72259567]
  ...
- [0.7377783 ]
- [0.54446902]
- [0.47298582]]
+ [0.72808025]
+ [0.74422541]
+ [0.75089141]]
 
-True causal estimate is 0.3479
+True causal estimate is 0.6379
 </pre></div></div>
 </div>
 </section>
@@ -1179,23 +1179,23 @@ Estimand expression:
  ⎡                              -1⎤
  ⎢    d        ⎛    d          ⎞  ⎥
 E⎢─────────(y)⋅⎜─────────([v₀])⎟  ⎥
- ⎣d[Z₁  Z₀]    ⎝d[Z₁  Z₀]      ⎠  ⎦
-Estimand assumption 1, As-if-random: If U→→y then ¬(U →→{Z1,Z0})
-Estimand assumption 2, Exclusion: If we remove {Z1,Z0}→{v0}, then ¬({Z1,Z0}→y)
+ ⎣d[Z₀  Z₁]    ⎝d[Z₀  Z₁]      ⎠  ⎦
+Estimand assumption 1, As-if-random: If U→→y then ¬(U →→{Z0,Z1})
+Estimand assumption 2, Exclusion: If we remove {Z0,Z1}→{v0}, then ¬({Z0,Z1}→y)
 
 ## Realized estimand
-b: y~v0+W3+W0+W2+W1 | X0,X1
+b: y~v0+W1+W2+W3+W0 | X0,X1
 Target units: Data subset defined by a function
 
 ## Estimate
-Mean value: 10.307207529966812
-Effect estimates: [[ 0.45170429]
- [ 8.8915257 ]
- [ 9.6183132 ]
+Mean value: 15.684079381959398
+Effect estimates: [[12.8846437 ]
+ [13.73291852]
+ [14.84070001]
  ...
- [11.74246686]
- [ 9.72566152]
- [15.70439688]]
+ [17.57760704]
+ [10.9736565 ]
+ [10.68130861]]
 
 </pre></div></div>
 </div>
@@ -1225,30 +1225,30 @@ Effect estimates: [[ 0.45170429]
 <div class="output_area docutils container">
 <div class="highlight"><pre>
             X0        X1        X2        X3        X4   Z0        Z1  \
-0     1.400906 -0.536733 -1.821207 -0.735692  0.011383  0.0  0.782560
-1     0.193768  0.939955 -0.305058  0.188449 -1.981787  0.0  0.763192
-2     2.226238 -1.694641 -0.764703  1.229320  0.245149  0.0  0.682111
-3     1.744297 -0.019416  0.080591 -0.972473 -1.610811  0.0  0.122698
-4     0.078803 -0.327474  0.263453 -0.551781 -0.834024  0.0  0.440427
+0     0.550391  0.254917 -1.586511 -2.307988  0.064542  1.0  0.061403
+1    -1.331974  0.559051 -0.537505 -0.836412  0.591738  1.0  0.621025
+2     0.730579  0.723858 -2.027758 -1.542686  2.889213  1.0  0.475106
+3     0.616024  0.228990 -0.869137 -0.475763 -0.205512  1.0  0.624623
+4     1.181104 -0.783661  0.127030 -0.078885  1.420125  1.0  0.188180
 ...        ...       ...       ...       ...       ...  ...       ...
-9995  0.416622 -1.085065 -0.800218 -1.288979  0.634459  0.0  0.824577
-9996  2.288780 -0.042211 -1.330837  0.551588 -0.910394  0.0  0.081458
-9997  0.617601  0.370448 -0.552493  0.037387  1.084240  0.0  0.134472
-9998  1.116310  0.811771 -0.947689 -0.612121 -1.255319  0.0  0.266009
-9999  3.589551 -0.532649 -1.600723  0.802460  0.106130  0.0  0.657791
+9995 -0.679507  0.864089 -1.266430  0.809970 -0.316199  1.0  0.982798
+9996  1.614945  0.545728 -1.350629  0.716725  0.469520  1.0  0.649526
+9997 -1.921509  0.299757 -0.764321 -1.565446  0.783531  1.0  0.648781
+9998 -0.791619 -0.554746 -0.583740 -0.551379  2.293875  1.0  0.516537
+9999  0.218897  0.884763 -2.529998 -0.917358 -0.444846  1.0  0.590544
 
             W0        W1        W2        W3        W4  v0          y
-0    -0.745850 -1.471963 -0.409464 -0.162819 -0.454907   0 -11.888758
-1    -0.153044  0.086700 -2.046675 -1.139729 -0.407214   0 -13.394859
-2    -0.069997 -0.840685 -1.604953 -0.866143 -0.448693   0 -14.145095
-3    -0.897658 -0.712553 -1.674801 -1.256971  0.058998   0 -15.755740
-4     0.290675  0.989621 -1.918674 -0.950358 -1.921811   0 -14.828636
+0     0.686566 -1.259625 -0.281399  0.788781  0.418389   1  -1.680543
+1     1.034593  0.615489 -2.168163 -1.704405 -0.978964   1  -1.879402
+2     1.956526  0.887315 -0.780467  2.272219 -0.604766   1   3.230580
+3     1.859205  0.053169 -1.102759  1.967709 -0.152603   1   7.936037
+4     0.683805  0.223935  0.051640  1.187183 -1.312323   1   9.969862
 ...        ...       ...       ...       ...       ...  ..        ...
-9995  0.447302  0.351182 -1.467988  1.277669 -0.761006   1   4.363656
-9996  0.628275 -0.668427 -1.111772 -0.670596 -1.672127   0 -14.817760
-9997 -1.377187 -1.531942 -2.619486  0.574294 -2.563693   0 -28.240149
-9998 -0.753487 -0.653468 -1.006119 -0.335646 -1.138231   0 -14.861234
-9999 -1.260800  0.245527 -2.079716 -0.509761 -1.169387   0 -17.503236
+9995  1.273525  1.578788 -0.152721  1.043198  0.535917   1  15.708576
+9996 -0.779287 -0.084748 -0.095921  0.688155 -2.223990   1   7.071427
+9997  1.852284 -0.065603 -0.471717  1.131956 -0.519606   1   1.317448
+9998 -1.531335 -0.111581 -0.074430  0.140092 -0.014561   1   2.194501
+9999  0.157772 -0.185876 -0.732069  0.128335  1.893955   1   3.900950
 
 [10000 rows x 14 columns]
 </pre></div></div>
@@ -1285,25 +1285,25 @@ Estimand type: EstimandType.NONPARAMETRIC_ATE
 Estimand name: backdoor
 Estimand expression:
   d
-─────(E[y|W3,W0,W2,W1,W4])
+─────(E[y|W1,W2,W3,W0,W4])
 d[v₀]
-Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W3,W0,W2,W1,W4,U) = P(y|v0,W3,W0,W2,W1,W4)
+Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W1,W2,W3,W0,W4,U) = P(y|v0,W1,W2,W3,W0,W4)
 
 ## Realized estimand
-b: y~v0+X0+X2+X1+X4+X3+W3+W0+W2+W1+W4
+b: y~v0+X3+X1+X2+X0+X4+W1+W2+W3+W0+W4
 Target units: ate
 
 ## Estimate
-Mean value: 8.993189437180877
-Effect estimates: [[ 8.40999542]
- [ 5.58973734]
- [15.84216482]
+Mean value: 6.253331692145537
+Effect estimates: [[-0.80077364]
+ [ 4.91965089]
+ [ 3.14096594]
  ...
- [29.09450771]
- [ 2.03231975]
- [16.95809001]]
+ [ 2.06635119]
+ [ 6.32936865]
+ [ 6.11111142]]
 
-True causal estimate is 5.604530790030662
+True causal estimate is 4.491320700769738
 </pre></div></div>
 </div>
 </section>
@@ -1341,23 +1341,23 @@ Estimand type: EstimandType.NONPARAMETRIC_ATE
 Estimand name: backdoor
 Estimand expression:
   d
-─────(E[y|W3,W0,W2,W1,W4])
+─────(E[y|W1,W2,W3,W0,W4])
 d[v₀]
-Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W3,W0,W2,W1,W4,U) = P(y|v0,W3,W0,W2,W1,W4)
+Estimand assumption 1, Unconfoundedness: If U→{v0} and U→y then P(y|v0,W1,W2,W3,W0,W4,U) = P(y|v0,W1,W2,W3,W0,W4)
 
 ## Realized estimand
-b: y~v0+X0+X2+X1+X4+X3+W3+W0+W2+W1+W4
+b: y~v0+X3+X1+X2+X0+X4+W1+W2+W3+W0+W4
 Target units: Data subset provided as a data frame
 
 ## Estimate
-Mean value: 12.258146133380205
-Effect estimates: [[ 6.63365842]
- [ 6.57215478]
- [29.09450771]
- [ 2.03231975]
- [16.95809001]]
+Mean value: 8.711109066926866
+Effect estimates: [[15.57513275]
+ [13.47358133]
+ [ 2.06635119]
+ [ 6.32936865]
+ [ 6.11111142]]
 
-True causal estimate is 5.604530790030662
+True causal estimate is 4.491320700769738
 </pre></div></div>
 </div>
 </section>
@@ -1380,9 +1380,9 @@ True causal estimate is 5.604530790030662
 <div class="output_area docutils container">
 <div class="highlight"><pre>
 Refute: Add a random common cause
-Estimated effect:12.087449811511938
-New effect:12.083179238464362
-p value:0.92
+Estimated effect:14.467087902221346
+New effect:14.449729498250584
+p value:0.6
 
 </pre></div></div>
 </div>
@@ -1406,8 +1406,8 @@ p value:0.92
 <div class="output_area docutils container">
 <div class="highlight"><pre>
 Refute: Add an Unobserved Common Cause
-Estimated effect:12.087449811511938
-New effect:12.124875850722109
+Estimated effect:14.467087902221346
+New effect:14.451767487162453
 
 </pre></div></div>
 </div>
@@ -1432,9 +1432,9 @@ New effect:12.124875850722109
 <div class="output_area docutils container">
 <div class="highlight"><pre>
 Refute: Use a Placebo Treatment
-Estimated effect:12.087449811511938
-New effect:-0.004041123456629629
-p value:0.40099849237613794
+Estimated effect:14.467087902221346
+New effect:0.011913095289824618
+p value:0.4482096918088285
 
 </pre></div></div>
 </div>
@@ -1458,9 +1458,9 @@ p value:0.40099849237613794
 <div class="output_area docutils container">
 <div class="highlight"><pre>
 Refute: Use a subset of data
-Estimated effect:12.087449811511938
-New effect:12.087291576594875
-p value:0.497861938783286
+Estimated effect:14.467087902221346
+New effect:14.411234264622877
+p value:0.04853975979953595
 
 </pre></div></div>
 </div>
