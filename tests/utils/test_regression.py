@@ -26,7 +26,7 @@ class TestGetNumericFeatures:
     def test_column_order(self):
         df = pd.DataFrame({"z": [1.0], "a": [2.0], "m": [3.0]})
         indices = get_numeric_features(df)
-        assert len(indices) == 3
+        assert indices == [0, 1, 2]
 
 
 class TestGenerateMomentFunction:
