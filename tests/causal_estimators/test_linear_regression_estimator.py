@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 from pytest import mark
 
@@ -274,6 +275,44 @@ class TestLinearRegressionEstimator(object):
         ), f"Expected numpy array p-value for multiple treatments, got {type(p_value)}: {p_value!r}"
         assert p_value.shape == (2,), f"Expected shape (2,), got {p_value.shape}"
         assert np.all((p_value >= 0.0) & (p_value <= 1.0)), f"p-values {p_value} are not all in [0, 1]"
+
+    @mark.parametrize(
+        ["effect_at_zero", "is_significant"],
+        [
+            (0.0, True),  # average effect of 5, but no effect at x=0
+            (-5.0, False),  # no average effect, but an effect of -5 at x=0
+        ],
+    )
+    def test_test_significance_with_effect_modifiers_tests_average_effect(self, effect_at_zero, is_significant):
+        """With effect modifiers, the p-value must test the average effect b1+b2.mean(x) that is reported,
+        not the coefficient b1 of the treatment, which is the effect at x=0."""
+        rng = np.random.RandomState(0)
+        n = 2000
+        w = rng.normal(size=n)
+        x = rng.normal(loc=5, size=n)
+        t = (rng.uniform(size=n) < 1 / (1 + np.exp(-w))).astype(int)
+        y = t * (effect_at_zero + x) + w + rng.normal(size=n)
+        df = pd.DataFrame({"w": w, "x": x, "t": t, "y": y})
+        target_estimand = identify_effect_auto(
+            build_graph_from_str("digraph{w->t; w->y; t->y; x->y}"),
+            observed_nodes=list(df.columns),
+            action_nodes=["t"],
+            outcome_nodes=["y"],
+            estimand_type=EstimandType.NONPARAMETRIC_ATE,
+        )
+        target_estimand.set_identifier_method("backdoor")
+        estimator = LinearRegressionEstimator(
+            identified_estimand=target_estimand, test_significance=True, num_null_simulations=40, random_state=0
+        )
+        estimator.fit(df, effect_modifier_names=["x"])
+        ate_estimate = estimator.estimate_effect(df, control_value=0, treatment_value=1)
+        p_value = ate_estimate.test_stat_significance()["p_value"]
+        # The bootstrap reports (low, high) bounds when the estimate is beyond every null sample
+        low, high = p_value if isinstance(p_value, tuple) else (p_value, p_value)
+        if is_significant:
+            assert high <= 0.05, f"p-value {p_value} for an average effect of {ate_estimate.value}"
+        else:
+            assert low > 0.05, f"p-value {p_value} for an average effect of {ate_estimate.value}"
 
     @mark.parametrize("invalid_method", ["frontdoor", "iv", "mediation"])
     def test_invalid_identifier_method_raises(self, invalid_method):
