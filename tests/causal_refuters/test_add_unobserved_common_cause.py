@@ -769,3 +769,98 @@ def test_add_unobserved_common_cause_binary_flip_with_bool_dtype():
         effect_strength_on_outcome=0.5,
     )
     assert np.isfinite(refute.new_effect)
+
+
+def _make_confounded_data(n=2000):
+    rng = np.random.default_rng(20260801)
+    w = rng.normal(size=n)
+    treatment = rng.binomial(1, expit(1.5 * w))
+    outcome = treatment + 2 * w + rng.normal(size=n)
+    return pd.DataFrame({"v0": treatment, "W0": w, "y": outcome})
+
+
+def _estimate(data, method_name, common_causes=("W0",), method_params=None):
+    model = CausalModel(data=data, treatment="v0", outcome="y", common_causes=list(common_causes))
+    identified_estimand = model.identify_effect(proceed_when_unidentifiable=True)
+    estimate = model.estimate_effect(identified_estimand, method_name=method_name, method_params=method_params)
+    return model, identified_estimand, estimate
+
+
+def _refute(model, identified_estimand, estimate, kappa_t=0.2, kappa_y=0.1, random_state=1):
+    return model.refute_estimate(
+        identified_estimand,
+        estimate,
+        method_name="add_unobserved_common_cause",
+        confounders_effect_on_treatment="binary_flip",
+        confounders_effect_on_outcome="linear",
+        effect_strength_on_treatment=kappa_t,
+        effect_strength_on_outcome=kappa_y,
+        random_state=random_state,
+        plotmethod=None,
+    )
+
+
+def test_add_unobserved_common_cause_does_not_reuse_stale_propensity_scores():
+    """Scores cached by the original estimation describe the original treatment, not the perturbed one."""
+    model, identified_estimand, estimate = _estimate(_make_confounded_data(), "backdoor.propensity_score_weighting")
+    with_cached_scores = _refute(model, identified_estimand, estimate).new_effect
+    model._data.drop(columns=["propensity_score"], inplace=True)
+
+    assert with_cached_scores == pytest.approx(_refute(model, identified_estimand, estimate).new_effect, rel=1e-6)
+
+
+def test_add_unobserved_common_cause_range_simulations_are_independent():
+    """Each simulation in a range must perturb the original data, not the previous simulation's output."""
+    model, identified_estimand, estimate = _estimate(_make_confounded_data(), "backdoor.linear_regression")
+    kappa_t = [0.1, 0.2, 0.1]
+
+    # Scalar calls that share a generator draw the same confounders as a single call with a range.
+    random_state = np.random.RandomState(1)
+    expected = [_refute(model, identified_estimand, estimate, k, 0.5, random_state).new_effect for k in kappa_t]
+    refute = _refute(model, identified_estimand, estimate, np.array(kappa_t), 0.5, np.random.RandomState(1))
+
+    np.testing.assert_allclose(refute.new_effect_array, expected)
+
+
+def test_add_unobserved_common_cause_refits_doubly_robust_propensity_model():
+    """Scores cached by another estimate on the same model must not leak into a doubly robust refutation."""
+
+    def refute_doubly_robust(cache_scores_first):
+        model, identified_estimand, estimate = _estimate(_make_confounded_data(), "backdoor.doubly_robust")
+        if cache_scores_first:
+            model.estimate_effect(identified_estimand, method_name="backdoor.propensity_score_weighting")
+        return _refute(model, identified_estimand, estimate).new_effect
+
+    assert refute_doubly_robust(True) == pytest.approx(refute_doubly_robust(False), rel=1e-6)
+
+
+def test_add_unobserved_common_cause_keeps_score_column_that_is_a_common_cause():
+    """A precomputed score can be both a common cause and the propensity score column."""
+    data = _make_confounded_data()
+    # Keep "e" within the weighting estimator's default score bounds, because the estimator clips its
+    # score column in place, which would otherwise also change the common cause in one of the runs.
+    data["e"] = np.clip(expit(1.5 * data["W0"]), 0.05, 0.95)
+
+    def refute_with_score_column(column):
+        params = {"init_params": {"propensity_score_column": column}}
+        model, identified_estimand, estimate = _estimate(
+            data.copy(), "backdoor.propensity_score_weighting", common_causes=["e"], method_params=params
+        )
+        data_before = model._data.copy()
+        new_effect = _refute(model, identified_estimand, estimate).new_effect
+        pd.testing.assert_frame_equal(model._data, data_before)
+        return new_effect
+
+    # With column "e", the scores must be refitted on "e", as when they are stored in a separate column.
+    assert refute_with_score_column("e") == pytest.approx(refute_with_score_column("fitted_score"), rel=1e-6)
+
+
+def test_add_unobserved_common_cause_keeps_supplied_propensity_scores_when_treatment_is_unchanged():
+    """Without treatment flips, user-supplied scores are still valid and must be used."""
+    data = _make_confounded_data()
+    data["propensity_score"] = expit(1.5 * data["W0"] + 0.8)  # Differs from the default logistic model's fit
+    model, identified_estimand, estimate = _estimate(data, "backdoor.propensity_score_weighting")
+
+    refute = _refute(model, identified_estimand, estimate, kappa_t=0.0, kappa_y=0.0)
+
+    assert refute.new_effect == pytest.approx(estimate.value, rel=1e-6)
