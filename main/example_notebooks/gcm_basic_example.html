@@ -631,33 +631,33 @@
   <tbody>
     <tr>
       <th>0</th>
-      <td>1.082091</td>
-      <td>0.802683</td>
-      <td>3.038223</td>
+      <td>-1.687392</td>
+      <td>-4.705570</td>
+      <td>-13.459497</td>
     </tr>
     <tr>
       <th>1</th>
-      <td>-0.652550</td>
-      <td>-1.162156</td>
-      <td>-2.834810</td>
+      <td>0.272473</td>
+      <td>0.969938</td>
+      <td>4.093562</td>
     </tr>
     <tr>
       <th>2</th>
-      <td>1.009812</td>
-      <td>2.319374</td>
-      <td>8.363404</td>
+      <td>1.410098</td>
+      <td>1.488803</td>
+      <td>4.276039</td>
     </tr>
     <tr>
       <th>3</th>
-      <td>0.375001</td>
-      <td>-0.530881</td>
-      <td>-0.569611</td>
+      <td>-1.516302</td>
+      <td>-3.542872</td>
+      <td>-10.307166</td>
     </tr>
     <tr>
       <th>4</th>
-      <td>-1.645373</td>
-      <td>-2.681721</td>
-      <td>-6.334147</td>
+      <td>-1.440738</td>
+      <td>-4.167278</td>
+      <td>-11.966809</td>
     </tr>
   </tbody>
 </table>
@@ -710,22 +710,22 @@ In total, 3 nodes were analyzed:
 Node X is a root node. Therefore, assigning &#39;Empirical Distribution&#39; to the node representing the marginal distribution.
 
 --- Node: Y
-Node Y is a non-root node with continuous data. Assigning &#39;AdditiveNoiseModel using LinearRegression&#39; to the node.
+Node Y is a non-root node with continuous data. Assigning &#39;AdditiveNoiseModel using Pipeline&#39; to the node.
 This represents the causal relationship as Y := f(X) + N.
 For the model selection, the following models were evaluated on the mean squared error (MSE) metric:
-LinearRegression: 0.970413001490976
 Pipeline(steps=[(&#39;polynomialfeatures&#39;, PolynomialFeatures(include_bias=False)),
-                (&#39;linearregression&#39;, LinearRegression)]): 0.9723323860085132
-HistGradientBoostingRegressor: 1.0636368880445706
+                (&#39;linearregression&#39;, LinearRegression)]): 0.9849488246779462
+LinearRegression: 0.9858243307577416
+HistGradientBoostingRegressor: 1.1093229023863833
 
 --- Node: Z
-Node Z is a non-root node with continuous data. Assigning &#39;AdditiveNoiseModel using LinearRegression&#39; to the node.
+Node Z is a non-root node with continuous data. Assigning &#39;AdditiveNoiseModel using Pipeline&#39; to the node.
 This represents the causal relationship as Z := f(Y) + N.
 For the model selection, the following models were evaluated on the mean squared error (MSE) metric:
-LinearRegression: 0.9514096556332291
 Pipeline(steps=[(&#39;polynomialfeatures&#39;, PolynomialFeatures(include_bias=False)),
-                (&#39;linearregression&#39;, LinearRegression)]): 0.9544114251341149
-HistGradientBoostingRegressor: 1.3266817741270451
+                (&#39;linearregression&#39;, LinearRegression)]): 0.9800639825916712
+LinearRegression: 0.9847203342185292
+HistGradientBoostingRegressor: 1.3241939721193643
 
 ===Note===
 Note, based on the selected auto assignment quality, the set of evaluated models changes.
@@ -762,7 +762,7 @@ For more insights toward the quality of the fitted graphical causal model, consi
 </div>
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
-Fitting causal mechanism of node Z: 100%|██████████| 3/3 [00:00&lt;00:00, 559.39it/s]
+Fitting causal mechanism of node Z: 100%|██████████| 3/3 [00:00&lt;00:00, 427.96it/s]
 </pre></div></div>
 </div>
 <p>Fitting means, we learn the generative models of the variables in the SCM according to the data.</p>
@@ -780,8 +780,8 @@ Fitting causal mechanism of node Z: 100%|██████████| 3/3 [00
 </div>
 <div class="output_area stderr docutils container">
 <div class="highlight"><pre>
-Evaluating causal mechanisms...: 100%|██████████| 3/3 [00:00&lt;00:00, 5084.00it/s]
-Test permutations of given graph: 100%|██████████| 6/6 [00:00&lt;00:00, 26.22it/s]
+Evaluating causal mechanisms...: 100%|██████████| 3/3 [00:00&lt;00:00, 3403.55it/s]
+Test permutations of given graph: 100%|██████████| 6/6 [00:00&lt;00:00, 19.97it/s]
 </pre></div></div>
 </div>
 <div class="nboutput docutils container">
@@ -810,26 +810,26 @@ NOTE: Every metric focuses on different aspects and they might not consistently 
 We will mostly utilize the CRPS for comparing and interpreting the performance of the mechanisms, since this captures the most important properties for the causal model.
 
 --- Node X
-- The KL divergence between generated and observed distribution is 0.10749048176987952.
+- The KL divergence between generated and observed distribution is 0.018784274396491957.
 The estimated KL divergence indicates an overall very good representation of the data distribution.
 
 --- Node Y
-- The MSE is 0.9722557399695957.
-- The NMSE is 0.432780534194727.
-- The R2 coefficient is 0.8124117954313734.
-- The normalized CRPS is 0.24605689987817833.
+- The MSE is 0.985539933782334.
+- The NMSE is 0.45402291572273246.
+- The R2 coefficient is 0.7937013089727101.
+- The normalized CRPS is 0.25912878523253297.
 The estimated CRPS indicates a good model performance.
 
 --- Node Z
-- The MSE is 0.9567497946053184.
-- The NMSE is 0.14186792419440963.
-- The R2 coefficient is 0.9797851780906373.
-- The normalized CRPS is 0.08132341401725779.
+- The MSE is 0.9951860668500574.
+- The NMSE is 0.1517149262395712.
+- The R2 coefficient is 0.9767037667193845.
+- The normalized CRPS is 0.0871808777754444.
 The estimated CRPS indicates a very good model performance.
 
 ==== Evaluation of Invertible Functional Causal Model Assumption ====
 
---- The model assumption for node Y is not rejected with a p-value of 0.9810768149528257 (after potential adjustment) and a significance level of 0.05.
+--- The model assumption for node Y is not rejected with a p-value of 0.46158011286937706 (after potential adjustment) and a significance level of 0.05.
 This implies that the model assumption might be valid.
 
 --- The model assumption for node Z is not rejected with a p-value of 1.0 (after potential adjustment) and a significance level of 0.05.
@@ -838,7 +838,7 @@ This implies that the model assumption might be valid.
 Note that these results are based on statistical independence tests, and the fact that the assumption was not rejected does not necessarily imply that it is correct. There is just no evidence against it.
 
 ==== Evaluation of Generated Distribution ====
-The overall average KL divergence between the generated and observed distribution is 0.03151359588116265
+The overall average KL divergence between the generated and observed distribution is 0.021695861958018026
 The estimated KL divergence indicates an overall very good representation of the data distribution.
 
 ==== Evaluation of the Causal Graph Structure ====
@@ -914,33 +914,33 @@ All these evaluations give some insight into the goodness of the causal model, b
   <tbody>
     <tr>
       <th>0</th>
-      <td>-0.199398</td>
+      <td>-1.394559</td>
       <td>2.34</td>
-      <td>8.120958</td>
+      <td>7.354206</td>
     </tr>
     <tr>
       <th>1</th>
-      <td>-0.552784</td>
+      <td>-0.823698</td>
       <td>2.34</td>
-      <td>6.633689</td>
+      <td>6.207027</td>
     </tr>
     <tr>
       <th>2</th>
-      <td>0.040795</td>
+      <td>-1.203080</td>
       <td>2.34</td>
-      <td>5.038564</td>
+      <td>6.607424</td>
     </tr>
     <tr>
       <th>3</th>
-      <td>-0.470654</td>
+      <td>0.860512</td>
       <td>2.34</td>
-      <td>8.050426</td>
+      <td>7.955819</td>
     </tr>
     <tr>
       <th>4</th>
-      <td>1.963019</td>
+      <td>-0.254747</td>
       <td>2.34</td>
-      <td>6.314150</td>
+      <td>7.181847</td>
     </tr>
   </tbody>
 </table>
