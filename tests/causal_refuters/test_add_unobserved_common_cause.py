@@ -1,17 +1,92 @@
 import sys
-from unittest.mock import patch
+from unittest.mock import patch, sentinel
 
 import numpy as np
+import pandas as pd
 import pytest
 import statsmodels.api as sm
 from pytest import mark
+from scipy.special import expit
+from sklearn.base import clone
 from sklearn.ensemble import GradientBoostingRegressor
+from sklearn.model_selection import ParameterGrid
 
 import dowhy.datasets
 from dowhy import CausalModel
 from dowhy.causal_refuters.evalue_sensitivity_analyzer import EValueSensitivityAnalyzer
+from dowhy.utils.regression import create_polynomial_function
 
 from .base import SimpleRefuter
+
+
+def _sensitivity_dataset():
+    beta = 10
+    num_common_causes = 7
+    num_samples = 500
+    stddev_outcome_noise = 5
+    random_seed = 100
+    benchmark_common_cause = "W3"
+    benchmark_treatment_coefficient = 2
+    other_treatment_coefficient = 0.2
+    benchmark_outcome_coefficient = 3
+    min_treatment_probability = 0.2
+    treatment_probability_range = 0.6
+
+    rng = np.random.default_rng(random_seed)
+    data = pd.DataFrame(
+        rng.normal(size=(num_samples, num_common_causes)), columns=[f"W{i}" for i in range(num_common_causes)]
+    )
+    other_causes = data.drop(columns=benchmark_common_cause).sum(axis=1)
+    # Keep overlap while making W3 a meaningful benchmark for treatment and outcome.
+    propensity = min_treatment_probability + treatment_probability_range * expit(
+        benchmark_treatment_coefficient * data[benchmark_common_cause] + other_treatment_coefficient * other_causes
+    )
+    data["v0"] = rng.binomial(1, propensity)
+    data["y"] = (
+        beta * data["v0"]
+        + benchmark_outcome_coefficient * data[benchmark_common_cause]
+        + other_causes
+        + rng.normal(scale=stddev_outcome_noise, size=num_samples)
+    )
+    return {"df": data, "treatment_name": ["v0"], "outcome_name": "y", "ate": beta}
+
+
+@pytest.mark.econml
+def test_non_plugin_alpha_estimator_uses_default_grid():
+    from dowhy.causal_refuters.reisz import GridSearchCVList, ReiszRepresenter, get_alpha_estimator, reisz_scoring
+
+    X = np.array([[0, -1], [1, -0.5], [0, 0.5], [1, 1]])
+    cv = [(np.array([0, 1]), np.array([2, 3]))]
+    # Exercise real search construction without fitting the full forest grid.
+    with patch.object(GridSearchCVList, "fit", autospec=True) as search_fit:
+        search_fit.return_value.best_estimator_ = sentinel.best_estimator
+        result = get_alpha_estimator(cv=cv, X=X, max_degree=2, estimator_param_list=None, plugin_reisz=False)
+
+    search_fit.assert_called_once()
+    search, fitted_X = search_fit.call_args.args
+    assert fitted_X is X
+    assert search.cv is cv
+    assert search.scoring is reisz_scoring
+    assert result is sentinel.best_estimator
+    assert len(search.estimator_list) == len(search.param_grid_list) == 1
+    estimator = search.estimator_list[0]
+    assert isinstance(estimator, ReiszRepresenter)
+
+    grid = search.param_grid_list[0]
+    assert {name: values for name, values in grid.items() if name != "reisz_functions"} == {
+        "min_samples_leaf": [10, 50],
+        "min_var_fraction_leaf": [0.01, 0.1],
+        "l2_regularizer": [1e-5, 1e-3],
+        "max_depth": [5, None],
+    }
+    assert [len(basis) for basis in grid["reisz_functions"]] == [3, 2]
+    polynomial_input = np.array([[-2], [0], [2]])
+    for basis in grid["reisz_functions"]:
+        for degree, function in enumerate(basis):
+            np.testing.assert_array_equal(function(polynomial_input), polynomial_input**degree)
+
+    for parameters in ParameterGrid(grid):
+        clone(estimator).set_params(**parameters)
 
 
 @mark.usefixtures("fixed_seed")
@@ -314,14 +389,7 @@ class TestAddUnobservedCommonCauseRefuter(object):
         self, mock_fig, estimator_method, effect_fraction_on_treatment, benchmark_common_causes, simulation_method
     ):
         np.random.seed(100)
-        data = dowhy.datasets.linear_dataset(
-            beta=10,
-            num_common_causes=7,
-            num_samples=500,
-            num_treatments=1,
-            stddev_treatment_noise=5,
-            stddev_outcome_noise=5,
-        )
+        data = _sensitivity_dataset()
         data["df"] = data["df"].drop("W4", axis=1)
         graph_str = 'graph[directed 1node[ id "y" label "y"]node[ id "W0" label "W0"] node[ id "W1" label "W1"] node[ id "W2" label "W2"] node[ id "W3" label "W3"]  node[ id "W5" label "W5"] node[ id "W6" label "W6"]node[ id "v0" label "v0"]edge[source "v0" target "y"]edge[ source "W0" target "v0"] edge[ source "W1" target "v0"] edge[ source "W2" target "v0"] edge[ source "W3" target "v0"] edge[ source "W5" target "v0"] edge[ source "W6" target "v0"]edge[ source "W0" target "y"] edge[ source "W1" target "y"] edge[ source "W2" target "y"] edge[ source "W3" target "y"] edge[ source "W5" target "y"] edge[ source "W6" target "y"]]'
         model = CausalModel(
@@ -338,8 +406,9 @@ class TestAddUnobservedCommonCauseRefuter(object):
             method_name=estimator_method,
             method_params={
                 "init_params": {
-                    "model_y": GradientBoostingRegressor(),
-                    "model_t": GradientBoostingRegressor(),
+                    "model_y": GradientBoostingRegressor(random_state=42),
+                    "model_t": GradientBoostingRegressor(random_state=42),
+                    "random_state": 42,
                 },
                 "fit_params": {
                     "cache_values": True,
@@ -354,6 +423,18 @@ class TestAddUnobservedCommonCauseRefuter(object):
             simulation_method=simulation_method,
             benchmark_common_causes=benchmark_common_causes,
             effect_fraction_on_treatment=effect_fraction_on_treatment,
+            g_s_estimator_list=[GradientBoostingRegressor(random_state=42)],
+            g_s_estimator_param_list=[{}],
+            alpha_s_estimator_param_list=[
+                {
+                    "reisz_functions": [create_polynomial_function(2), create_polynomial_function(1)],
+                    "min_samples_leaf": [10, 50],
+                    "min_var_fraction_leaf": [0.01, 0.1],
+                    "l2_regularizer": [1e-5, 1e-3],
+                    "max_depth": [5, None],
+                    "random_state": [42],
+                }
+            ],
         )
 
         assert refute.r2yu_tw >= 0 and refute.r2yu_tw <= 1
@@ -403,14 +484,7 @@ class TestAddUnobservedCommonCauseRefuter(object):
         self, mock_fig, estimator_method, effect_fraction_on_outcome, benchmark_common_causes, simulation_method
     ):
         np.random.seed(100)
-        data = dowhy.datasets.linear_dataset(
-            beta=10,
-            num_common_causes=7,
-            num_samples=500,
-            num_treatments=1,
-            stddev_treatment_noise=5,
-            stddev_outcome_noise=5,
-        )
+        data = _sensitivity_dataset()
         data["df"] = data["df"].drop("W4", axis=1)
         graph_str = 'graph[directed 1node[ id "y" label "y"]node[ id "W0" label "W0"] node[ id "W1" label "W1"] node[ id "W2" label "W2"] node[ id "W3" label "W3"]  node[ id "W5" label "W5"] node[ id "W6" label "W6"]node[ id "v0" label "v0"]edge[source "v0" target "y"]edge[ source "W0" target "v0"] edge[ source "W1" target "v0"] edge[ source "W2" target "v0"] edge[ source "W3" target "v0"] edge[ source "W5" target "v0"] edge[ source "W6" target "v0"]edge[ source "W0" target "y"] edge[ source "W1" target "y"] edge[ source "W2" target "y"] edge[ source "W3" target "y"] edge[ source "W5" target "y"] edge[ source "W6" target "y"]]'
         model = CausalModel(
@@ -426,8 +500,9 @@ class TestAddUnobservedCommonCauseRefuter(object):
             method_name=estimator_method,
             method_params={
                 "init_params": {
-                    "model_y": GradientBoostingRegressor(),
-                    "model_t": GradientBoostingRegressor(),
+                    "model_y": GradientBoostingRegressor(random_state=42),
+                    "model_t": GradientBoostingRegressor(random_state=42),
+                    "random_state": 42,
                     "linear_first_stages": False,
                 },
                 "fit_params": {
@@ -443,6 +518,8 @@ class TestAddUnobservedCommonCauseRefuter(object):
             simulation_method=simulation_method,
             benchmark_common_causes=benchmark_common_causes,
             effect_fraction_on_outcome=effect_fraction_on_outcome,
+            g_s_estimator_list=[GradientBoostingRegressor(random_state=42)],
+            g_s_estimator_param_list=[{}],
         )
 
         assert refute.r2yu_tw >= 0 and refute.r2yu_tw <= 1
@@ -692,3 +769,98 @@ def test_add_unobserved_common_cause_binary_flip_with_bool_dtype():
         effect_strength_on_outcome=0.5,
     )
     assert np.isfinite(refute.new_effect)
+
+
+def _make_confounded_data(n=2000):
+    rng = np.random.default_rng(20260801)
+    w = rng.normal(size=n)
+    treatment = rng.binomial(1, expit(1.5 * w))
+    outcome = treatment + 2 * w + rng.normal(size=n)
+    return pd.DataFrame({"v0": treatment, "W0": w, "y": outcome})
+
+
+def _estimate(data, method_name, common_causes=("W0",), method_params=None):
+    model = CausalModel(data=data, treatment="v0", outcome="y", common_causes=list(common_causes))
+    identified_estimand = model.identify_effect(proceed_when_unidentifiable=True)
+    estimate = model.estimate_effect(identified_estimand, method_name=method_name, method_params=method_params)
+    return model, identified_estimand, estimate
+
+
+def _refute(model, identified_estimand, estimate, kappa_t=0.2, kappa_y=0.1, random_state=1):
+    return model.refute_estimate(
+        identified_estimand,
+        estimate,
+        method_name="add_unobserved_common_cause",
+        confounders_effect_on_treatment="binary_flip",
+        confounders_effect_on_outcome="linear",
+        effect_strength_on_treatment=kappa_t,
+        effect_strength_on_outcome=kappa_y,
+        random_state=random_state,
+        plotmethod=None,
+    )
+
+
+def test_add_unobserved_common_cause_does_not_reuse_stale_propensity_scores():
+    """Scores cached by the original estimation describe the original treatment, not the perturbed one."""
+    model, identified_estimand, estimate = _estimate(_make_confounded_data(), "backdoor.propensity_score_weighting")
+    with_cached_scores = _refute(model, identified_estimand, estimate).new_effect
+    model._data.drop(columns=["propensity_score"], inplace=True)
+
+    assert with_cached_scores == pytest.approx(_refute(model, identified_estimand, estimate).new_effect, rel=1e-6)
+
+
+def test_add_unobserved_common_cause_range_simulations_are_independent():
+    """Each simulation in a range must perturb the original data, not the previous simulation's output."""
+    model, identified_estimand, estimate = _estimate(_make_confounded_data(), "backdoor.linear_regression")
+    kappa_t = [0.1, 0.2, 0.1]
+
+    # Scalar calls that share a generator draw the same confounders as a single call with a range.
+    random_state = np.random.RandomState(1)
+    expected = [_refute(model, identified_estimand, estimate, k, 0.5, random_state).new_effect for k in kappa_t]
+    refute = _refute(model, identified_estimand, estimate, np.array(kappa_t), 0.5, np.random.RandomState(1))
+
+    np.testing.assert_allclose(refute.new_effect_array, expected)
+
+
+def test_add_unobserved_common_cause_refits_doubly_robust_propensity_model():
+    """Scores cached by another estimate on the same model must not leak into a doubly robust refutation."""
+
+    def refute_doubly_robust(cache_scores_first):
+        model, identified_estimand, estimate = _estimate(_make_confounded_data(), "backdoor.doubly_robust")
+        if cache_scores_first:
+            model.estimate_effect(identified_estimand, method_name="backdoor.propensity_score_weighting")
+        return _refute(model, identified_estimand, estimate).new_effect
+
+    assert refute_doubly_robust(True) == pytest.approx(refute_doubly_robust(False), rel=1e-6)
+
+
+def test_add_unobserved_common_cause_keeps_score_column_that_is_a_common_cause():
+    """A precomputed score can be both a common cause and the propensity score column."""
+    data = _make_confounded_data()
+    # Keep "e" within the weighting estimator's default score bounds, because the estimator clips its
+    # score column in place, which would otherwise also change the common cause in one of the runs.
+    data["e"] = np.clip(expit(1.5 * data["W0"]), 0.05, 0.95)
+
+    def refute_with_score_column(column):
+        params = {"init_params": {"propensity_score_column": column}}
+        model, identified_estimand, estimate = _estimate(
+            data.copy(), "backdoor.propensity_score_weighting", common_causes=["e"], method_params=params
+        )
+        data_before = model._data.copy()
+        new_effect = _refute(model, identified_estimand, estimate).new_effect
+        pd.testing.assert_frame_equal(model._data, data_before)
+        return new_effect
+
+    # With column "e", the scores must be refitted on "e", as when they are stored in a separate column.
+    assert refute_with_score_column("e") == pytest.approx(refute_with_score_column("fitted_score"), rel=1e-6)
+
+
+def test_add_unobserved_common_cause_keeps_supplied_propensity_scores_when_treatment_is_unchanged():
+    """Without treatment flips, user-supplied scores are still valid and must be used."""
+    data = _make_confounded_data()
+    data["propensity_score"] = expit(1.5 * data["W0"] + 0.8)  # Differs from the default logistic model's fit
+    model, identified_estimand, estimate = _estimate(data, "backdoor.propensity_score_weighting")
+
+    refute = _refute(model, identified_estimand, estimate, kappa_t=0.0, kappa_y=0.0)
+
+    assert refute.new_effect == pytest.approx(estimate.value, rel=1e-6)
