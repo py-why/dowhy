@@ -2290,9 +2290,6 @@ implementation of the child estimator.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>treatment</strong> – Name of the treatment</p></li>
 <li><p><strong>outcome</strong> – Name of the outcome</p></li>
-<li><p><strong>identified_estimand</strong> – a probability expression
-that represents the effect to be estimated. Output of
-CausalModel.identify_effect method</p></li>
 <li><p><strong>estimator</strong> – Instance of a CausalEstimator to use</p></li>
 <li><p><strong>control_value</strong> – Value of the treatment in the control group, for effect estimation.  If treatment is multi-variate, this can be a list.</p></li>
 <li><p><strong>treatment_value</strong> – Value of the treatment in the treated group, for effect estimation. If treatment is multi-variate, this can be a list.</p></li>
@@ -3231,15 +3228,13 @@ how this works to implement one yourself.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>data</strong> – pandas.DataFrame containing the data</p></li>
-<li><p><strong>identified_estimand</strong> – dowhy.causal_identifier.IdentifiedEstimand: and estimand using a backdoor method</p></li>
+<li><p><strong>action_nodes</strong> – list or str:  names of the treatment variables</p></li>
+<li><p><strong>outcome_nodes</strong> – list or str: names of the outcome variables</p></li>
+<li><p><strong>variable_types</strong> – dict: A dictionary containing the variable’s names and types. ‘c’ for continuous, ‘o’</p></li>
 </ul>
 </dd>
 </dl>
-<p>for effect identification.
-:param treatments: list or str:  names of the treatment variables
-:param outcomes: list or str: names of the outcome variables
-:param variable_types: dict: A dictionary containing the variable’s names and types. ‘c’ for continuous, ‘o’
-for ordered, ‘d’ for discrete, and ‘u’ for unordered discrete.
+<p>for ordered, ‘d’ for discrete, and ‘u’ for unordered discrete.
 :param keep_original_treatment: bool: Whether to use <cite>make_treatment_effective</cite>, or to keep the original
 treatment assignments.
 :param params: (optional) additional method parameters</p>
@@ -3928,8 +3923,8 @@ DoWhy is imported, because <code class="docutils literal notranslate"><span clas
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>graph</strong> – Causal graph to be analyzed</p></li>
-<li><p><strong>treatment</strong> – name of the treatment</p></li>
-<li><p><strong>outcome</strong> – name of the outcome</p></li>
+<li><p><strong>action_nodes</strong> – name of the treatment</p></li>
+<li><p><strong>outcome_nodes</strong> – name of the outcome</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -3971,13 +3966,13 @@ Link - <a class="reference external" href="https://ftp.cs.ucla.edu/pub/stat_ser/
 The pseudo code has been provided on Pg 40.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>treatment_names</strong> – OrderedSet comprising names of treatment variables.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>action_nodes</strong> – OrderedSet comprising names of treatment variables.</p></li>
+<li><p><strong>outcome_nodes</strong> – OrderedSet comprising names of outcome variables.</p></li>
+</ul>
 </dd>
-</dl>
-<p>:param outcome_names:OrderedSet comprising names of outcome variables.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>target estimand, an instance of the IDExpression class.</p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>target estimand, an instance of the IDExpression class.</p>
 </dd>
 </dl>
 </dd></dl>
