@@ -2,7 +2,6 @@
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from dowhy.utils.regression import create_polynomial_function, generate_moment_function, get_numeric_features
 
