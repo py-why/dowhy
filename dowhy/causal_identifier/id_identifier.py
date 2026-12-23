@@ -101,6 +101,13 @@ class IDIdentifier:
         outcome_nodes: Union[str, List[str]],
         observed_nodes: Union[str, List[str]],
     ):
+        # identify_effect_id treats every node as observed, so its result could use variables that are not in the data.
+        unobserved = set(graph.nodes) - set(parse_state(observed_nodes))
+        if unobserved:
+            raise NotImplementedError(
+                f"The ID algorithm does not support graphs with unobserved variables: {sorted(map(str, unobserved))}. "
+                'Use method_name="default" instead.'
+            )
         return identify_effect_id(graph, action_nodes, outcome_nodes)
 
 
@@ -113,6 +120,8 @@ def identify_effect_id(
     Implementation of the ID algorithm.
     Link - https://ftp.cs.ucla.edu/pub/stat_ser/shpitser-thesis.pdf
     The pseudo code has been provided on Pg 40.
+
+    All nodes in the graph are treated as observed.
 
     :param action_nodes: OrderedSet comprising names of treatment variables.
     :param outcome_nodes: OrderedSet comprising names of outcome variables.
