@@ -68,8 +68,8 @@ class ProbabilisticCausalModel:
 
         :param node: Target node whose causal model is to be assigned.
         :param mechanism: Causal mechanism to be assigned. A root node must be a
-                          :class:`~dowhy.gcm.graph.StochasticModel`, whereas a non-root node must be a
-                          :class:`~dowhy.gcm.graph.ConditionalStochasticModel`.
+                          :class:`~dowhy.gcm.causal_mechanisms.StochasticModel`, whereas a non-root node
+                          must be a :class:`~dowhy.gcm.causal_mechanisms.ConditionalStochasticModel`.
         """
         if node not in self.graph.nodes:
             raise ValueError("Node %s can not be found in the given graph!" % node)
@@ -80,8 +80,8 @@ class ProbabilisticCausalModel:
 
         :param node: Target node whose causal model is to be assigned.
         :returns: The causal mechanism for this node. A root node is of type
-                  :class:`~dowhy.gcm.graph.StochasticModel`, whereas a non-root node is of type
-                  :class:`~dowhy.gcm.graph.ConditionalStochasticModel`.
+                  :class:`~dowhy.gcm.causal_mechanisms.StochasticModel`, whereas a non-root node is of
+                  type :class:`~dowhy.gcm.causal_mechanisms.ConditionalStochasticModel`.
         """
         return self.graph.nodes[node][CAUSAL_MECHANISM]
 
@@ -94,8 +94,9 @@ class ProbabilisticCausalModel:
 
 class StructuralCausalModel(ProbabilisticCausalModel):
     """Represents a structural causal model (SCM), as required e.g. by
-    :func:`~dowhy.gcm.whatif.counterfactual_samples`. As compared to a :class:`~dowhy.gcm.cms.ProbabilisticCausalModel`,
-    an SCM describes the data generation process in non-root nodes by functional causal models.
+    :func:`~dowhy.gcm.whatif.counterfactual_samples`. As compared to a
+    :class:`~dowhy.gcm.causal_models.ProbabilisticCausalModel`, an SCM describes the data generation
+    process in non-root nodes by functional causal models.
     """
 
     def set_causal_mechanism(self, node: Any, mechanism: Union[StochasticModel, FunctionalCausalModel]) -> None:
@@ -108,7 +109,7 @@ class StructuralCausalModel(ProbabilisticCausalModel):
 class InvertibleStructuralCausalModel(StructuralCausalModel):
     """Represents an invertible structural graphical causal model, as required e.g. by
     :func:`~dowhy.gcm.whatif.counterfactual_samples`. This is a subclass of
-    :class:`~dowhy.gcm.cms.StructuralCausalModel` and has further restrictions on the class of causal mechanisms.
+    :class:`~dowhy.gcm.causal_models.StructuralCausalModel` and has further restrictions on the class of causal mechanisms.
     Here, the mechanisms of non-root nodes need to be invertible with respect to the noise,
     such as :class:`~dowhy.gcm.causal_mechanisms.PostNonlinearModel`.
     """
