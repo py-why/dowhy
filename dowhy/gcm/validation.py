@@ -107,7 +107,7 @@ def refute_invertible_model(
     fdr_control_method: Optional[str] = None,
 ) -> RejectionResult:
     """Validate the assumption that the structural causal models can be represented by a
-    :py:class:`InvertibleFunctionalCausalModel <dowhy.gcm.graph.InvertibleFunctionalCausalModel>` (e.g. the causal mechanisms are
+    :py:class:`InvertibleFunctionalCausalModel <dowhy.gcm.causal_mechanisms.InvertibleFunctionalCausalModel>` (e.g. the causal mechanisms are
     :py:class:`AdditiveNoiseModels <dowhy.gcm.AdditiveNoiseModel>` and/or :py:class:`PostNonlinearModels <dowhy.gcm.PostNonlinearModel>`).
     For this, it is checked if the residual of a causal mechanism is independent of the mechanism's input
     (i.e. we assume causal sufficiency here). For instance, :py:class:`PostNonlinearModels <dowhy.gcm.PostNonlinearModel>` represent
