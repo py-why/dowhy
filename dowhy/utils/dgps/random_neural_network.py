@@ -124,9 +124,7 @@ class RandomNeuralNetwork(DataGeneratingProcess):
         arch:{}
         nn:{}
         random_state:{}
-        """.format(
-            self.arch, self.nn, self.random_state
-        )
+        """.format(self.arch, self.nn, self.random_state)
 
         rep = header + rep
 
