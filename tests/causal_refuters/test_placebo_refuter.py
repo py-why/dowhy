@@ -14,7 +14,7 @@ from .base import SimpleRefuter
 @mark.usefixtures("fixed_seed")
 class TestPlaceboRefuter(object):
     @mark.parametrize(
-        ["error_tolerance", "estimator_method", "num_samples"], [(0.03, "backdoor.linear_regression", 1000)]
+        ["error_tolerance", "estimator_method", "num_samples"], [(0.15, "backdoor.linear_regression", 1000)]
     )
     def test_refutation_placebo_refuter_continuous(self, error_tolerance, estimator_method, num_samples):
         refuter_tester = SimpleRefuter(error_tolerance, estimator_method, "placebo_treatment_refuter")
@@ -216,3 +216,29 @@ def test_placebo_refuter_does_not_reuse_stale_propensity_scores():
         f"Placebo new_effect ({result.new_effect:.4f}) is too large; "
         f"the refuter may be reusing stale propensity scores from the original estimation."
     )
+
+
+def test_placebo_refuter_uses_a_random_placebo_for_continuous_treatment():
+    """The placebo of a float treatment was always zero, so every simulation returned the same effect."""
+    rng = np.random.default_rng(0)
+    w = rng.normal(size=500)
+    t = 100 + 20 * w + 20 * rng.normal(size=500)
+    df = pd.DataFrame({"w": w, "t": t, "y": 2 * t + w + rng.normal(size=500)})
+    model = CausalModel(data=df, treatment="t", outcome="y", common_causes=["w"])
+    estimand = model.identify_effect(proceed_when_unidentifiable=True)
+    estimate = model.estimate_effect(estimand, method_name="backdoor.linear_regression")
+    placebos = []
+
+    class RecordPlacebo(type(estimate.estimator)):
+        def fit(self, data, **kwargs):
+            placebos.append(data["placebo"])
+            return super().fit(data, **kwargs)
+
+    estimate.estimator.__class__ = RecordPlacebo
+    model.refute_estimate(estimand, estimate, method_name="placebo_treatment_refuter", num_simulations=5)
+
+    assert len(placebos) == 5
+    for placebo in placebos:
+        assert abs(placebo.mean() - t.mean()) < 0.25 * t.std()
+        assert 0.8 < placebo.std() / t.std() < 1.2
+        assert abs(np.corrcoef(placebo, t)[0, 1]) < 0.25

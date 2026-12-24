@@ -22,10 +22,6 @@ logger = logging.getLogger(__name__)
 DEFAULT_PROBABILITY_OF_BINOMIAL = 0.5
 # Number of Trials: Number of cointosses to understand if a sample gets the treatment
 DEFAULT_NUMBER_OF_TRIALS = 1
-# Mean of the Normal Distribution
-DEFAULT_MEAN_OF_NORMAL = 0
-# Standard Deviation of the Normal Distribution
-DEFAULT_STD_DEV_OF_NORMAL = 0
 
 
 class PlaceboType(Enum):
@@ -99,16 +95,10 @@ def _generate_random_placebo(data: pd.DataFrame, treatment_name: str, type_dict:
     dtype = type_dict[treatment_name]
     n = data.shape[0]
     if pd.api.types.is_float_dtype(dtype):
-        logger.info(
-            "Using a Normal Distribution with Mean:{} and Variance:{}".format(
-                DEFAULT_MEAN_OF_NORMAL,
-                DEFAULT_STD_DEV_OF_NORMAL,
-            )
-        )
-        return pd.Series(
-            np.random.randn(n) * DEFAULT_STD_DEV_OF_NORMAL + DEFAULT_MEAN_OF_NORMAL,
-            index=data.index,
-        )
+        # Match the scale of the treatment, so that the placebo effect is comparable to the original estimate.
+        mean, std_dev = data[treatment_name].mean(), data[treatment_name].std()
+        logger.info("Using a Normal Distribution with Mean:{} and Standard Deviation:{}".format(mean, std_dev))
+        return pd.Series(np.random.normal(mean, std_dev, size=n), index=data.index)
     elif pd.api.types.is_bool_dtype(dtype):
         logger.info(
             "Using a Binomial Distribution with {} trials and {} probability of success".format(
