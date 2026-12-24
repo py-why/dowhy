@@ -1,4 +1,6 @@
-"""This module defines multiple implementations of the abstract class :class:`~dowhy.gcm.graph.StochasticModel`."""
+"""This module defines multiple implementations of the abstract class
+:class:`~dowhy.gcm.causal_mechanisms.StochasticModel`.
+"""
 
 import warnings
 from typing import Dict, Optional, Tuple, Union

@@ -140,6 +140,11 @@ class LinearRegressionEstimator(RegressionEstimator):
             return (self._treatment_value - self._control_value) * std_error.to_numpy()
 
     def _test_significance(self, estimate_value, method=None):
+        if self._effect_modifier_names:
+            # The p-value of the treatment coefficient only tests the effect at effect modifier values
+            # of zero, not the average treatment effect b1+b2.mean(x). Fall back to the bootstrap, as
+            # for the confidence interval and the standard error above.
+            raise NotImplementedError
         pvalue = self.model.pvalues[1 : (len(self._target_estimand.treatment_variable) + 1)]
         pvalue_array = pvalue.to_numpy()
         if pvalue_array.size == 1:
