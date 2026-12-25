@@ -22,10 +22,13 @@ test for https://github.com/py-why/dowhy/issues/401).
 
 import numpy as np
 import pandas as pd
+import pytest
+import statsmodels.api as sm
 
 import dowhy.datasets
 from dowhy import CausalModel
 from dowhy.causal_estimator import CausalEstimator
+from dowhy.causal_estimators.linear_regression_estimator import LinearRegressionEstimator
 from dowhy.causal_identifier.identified_estimand import IdentifiedEstimand
 
 
@@ -144,3 +147,108 @@ def test_categorical_common_cause_consistent_encoding():
     # columns leaked in, and the original column set is unchanged.
     assert set(df.columns) == {"W0", "v0", "y", "X0"}
     assert not any(col.startswith(CausalEstimator.TEMP_CAT_COLUMN_PREFIX) for col in df.columns)
+
+
+def _linear_effect_modifier_dataset(seed: int = 42, n: int = 1000) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    w = rng.normal(size=n)
+    x = rng.normal(size=n)
+    t = rng.normal(size=n) + 0.5 * w
+    y = 2.0 * t + 1.0 * t * x + 0.5 * w + rng.normal(scale=0.5, size=n)
+    return pd.DataFrame({"W": w, "X": x, "T": t, "Y": y})
+
+
+@pytest.mark.parametrize(
+    "method_name,method_params",
+    [
+        ("backdoor.linear_regression", {}),
+        ("backdoor.generalized_linear_model", {"glm_family": sm.families.Gaussian()}),
+    ],
+)
+@pytest.mark.parametrize("control_value,treatment_value", [(0, 2), (1, 0)])
+def test_regression_conditional_effects_respect_contrast(method_name, method_params, control_value, treatment_value):
+    df = _linear_effect_modifier_dataset()
+    model = CausalModel(data=df, treatment="T", outcome="Y", common_causes=["W"], effect_modifiers=["X"])
+    estimand = model.identify_effect(proceed_when_unidentifiable=True)
+
+    unit_est = model.estimate_effect(
+        estimand,
+        method_name=method_name,
+        control_value=0,
+        treatment_value=1,
+        method_params=method_params,
+    )
+    custom_est = model.estimate_effect(
+        estimand,
+        method_name=method_name,
+        control_value=control_value,
+        treatment_value=treatment_value,
+        method_params=method_params,
+    )
+
+    scale = treatment_value - control_value
+    np.testing.assert_allclose(
+        custom_est.conditional_estimates.values,
+        scale * unit_est.conditional_estimates.values,
+        rtol=1e-10,
+        atol=1e-10,
+    )
+    recomputed = custom_est.estimate_conditional_effects()
+    np.testing.assert_allclose(
+        recomputed.values,
+        custom_est.conditional_estimates.values,
+        rtol=1e-10,
+        atol=1e-10,
+    )
+
+    bins = pd.qcut(df["X"], CausalEstimator.NUM_QUANTILES_TO_DISCRETIZE_CONT_COLS, duplicates="drop")
+    counts = bins.value_counts(sort=False).to_numpy()
+    weighted_cate_mean = np.average(custom_est.conditional_estimates.values, weights=counts)
+    assert np.isclose(weighted_cate_mean, custom_est.value, rtol=1e-10, atol=1e-10)
+
+
+def test_regression_conditional_effects_preserve_state_bootstrap_ci_and_refutation():
+    df = _linear_effect_modifier_dataset()
+    model = CausalModel(data=df, treatment="T", outcome="Y", common_causes=["W"], effect_modifiers=["X"])
+    estimand = model.identify_effect(proceed_when_unidentifiable=True)
+
+    estimate = model.estimate_effect(
+        estimand,
+        method_name="backdoor.linear_regression",
+        control_value=0,
+        treatment_value=2,
+        target_units="ate",
+        confidence_intervals=True,
+        method_params={"num_simulations": 40, "random_state": 0},
+    )
+
+    assert estimate.estimator._treatment_value == 2
+    assert estimate.estimator._control_value == 0
+    assert estimate.estimator._target_units == "ate"
+    assert "Target units: ate" in str(estimate)
+
+    ci_low, ci_high = estimate.get_confidence_intervals()
+    assert ci_low < estimate.value < ci_high
+
+    refutation = model.refute_estimate(
+        estimand,
+        estimate,
+        method_name="data_subset_refuter",
+        subset_fraction=0.8,
+        num_simulations=5,
+        random_state=0,
+    )
+    assert abs(refutation.new_effect - estimate.value) < 0.5
+
+
+def test_regression_estimate_effect_fn_defaults_before_estimate_effect():
+    df = _linear_effect_modifier_dataset(n=200)
+    model = CausalModel(data=df, treatment="T", outcome="Y", common_causes=["W"], effect_modifiers=["X"])
+    estimand = model.identify_effect(proceed_when_unidentifiable=True)
+    estimand.set_identifier_method("backdoor")
+
+    estimator = LinearRegressionEstimator(estimand)
+    estimator.fit(df, effect_modifier_names=["X"])
+
+    expected = estimator._do(1, df) - estimator._do(0, df)
+    assert np.isclose(estimator._estimate_effect_fn(df), expected, rtol=1e-12, atol=1e-12)
