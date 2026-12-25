@@ -258,3 +258,27 @@ class TestPandasDoAPI(object):
                 variable_types=dict(x="c", y="c", a="c", b="c"),
                 method="weighting",
             )
+
+    def test_pandas_api_does_not_modify_variable_types(self):
+        rng = np.random.default_rng(0)
+        N = 500
+        w = rng.choice(["a", "b", "c"], size=N)
+        v = (rng.random(N) < np.where(w == "a", 0.7, 0.3)).astype(int)
+        y = v + 2.0 * (w == "a") + rng.normal(size=N)
+        df = pd.DataFrame({"w": w, "v": v, "y": y})
+
+        variable_types = {"v": "b", "w": "d", "y": "c"}
+        expected_variable_types = dict(variable_types)
+
+        # The same dictionary is passed to both calls, as when comparing two interventions.
+        for value in [1, 0]:
+            causal_df = df.causal.do(
+                x={"v": value},
+                variable_types=variable_types,
+                outcome="y",
+                method="weighting",
+                common_causes=["w"],
+            )
+            assert len(causal_df) == N
+            assert (causal_df["v"] == value).all()
+            assert variable_types == expected_variable_types
