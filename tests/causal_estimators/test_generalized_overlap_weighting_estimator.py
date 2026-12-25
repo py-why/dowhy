@@ -147,6 +147,21 @@ def test_rejects_invalid_propensities(probabilities, message):
         estimator.estimate_effect(data)
 
 
+@pytest.mark.parametrize("levels", [(0, 1, 2), ("low", "medium", "high")])
+def test_pairwise_contrast_rejects_the_same_level(levels):
+    data = make_data()
+    data["T"] = data["T"].map(dict(enumerate(levels)))
+    model, estimand = identify(data)
+    with pytest.raises(ValueError, match="two distinct fitted treatment levels"):
+        model.estimate_effect(
+            estimand,
+            method_name="backdoor.generalized_overlap_weighting",
+            target_units="ato",
+            treatment_value=levels[1],
+            control_value=levels[1],
+        )
+
+
 def test_validation_preserves_the_population_and_contrast():
     data = make_data()
     model, estimand = identify(data)
@@ -160,8 +175,9 @@ def test_validation_preserves_the_population_and_contrast():
     with pytest.raises(ValueError, match="missing treatment"):
         estimator.fit(data.assign(T=lambda d: d["T"].replace(1, np.nan)))
     estimator.fit(data)
-    with pytest.raises(ValueError, match="contrast values"):
-        estimator.estimate_effect(data, treatment_value=3)
+    for control in (0, 3):
+        with pytest.raises(ValueError, match="contrast values"):
+            estimator.estimate_effect(data, treatment_value=3, control_value=control)
     with pytest.raises(ValueError, match="contrast levels"):
         estimator.estimate_effect(data.query("T == 2"))
     with pytest.raises(ValueError, match="match fitted"):

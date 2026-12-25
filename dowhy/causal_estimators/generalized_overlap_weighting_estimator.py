@@ -150,7 +150,7 @@ class GeneralizedOverlapWeightingEstimator(CausalEstimator):
         data : pandas.DataFrame
             Observations containing the adjustment variables, treatment and outcome.
         treatment_value, control_value : scalar
-            The two levels to compare. All fitted levels enter the weights.
+            The two distinct levels to compare. All fitted levels enter the weights.
         target_units : str
             Use "ato" for the common overlap population.
         """
@@ -174,6 +174,8 @@ class GeneralizedOverlapWeightingEstimator(CausalEstimator):
         control = (treatment == control_value).to_numpy(dtype=bool)
         if not treated.any() or not control.any():
             raise ValueError("Both contrast levels must have observations in the estimation data.")
+        if treatment_value == control_value:
+            raise ValueError("The contrast requires two distinct fitted treatment levels.")
         log_weights = self._log_observed_weights(data, arm_indices)
 
         effect = self._contrast(outcome, log_weights, treated, control)
