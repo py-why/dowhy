@@ -91,17 +91,58 @@ def test_small_shift_in_root_mean_is_invariant_to_a_large_shared_offset():
     assert gcm.distribution_change_linear(graph, old, new, "X") == {"X": 2.0}
 
 
-def test_extreme_finite_observations_with_representable_attribution():
+@pytest.mark.parametrize("residual", [1.0, 1e-20, 1e-310])
+def test_extreme_cancellation_preserves_the_residual_in_both_directions(residual):
+    graph = nx.DiGraph()
+    graph.add_node("X")
+    old = pd.DataFrame({"X": [0.0]})
+    new = pd.DataFrame({"X": [1e308, -1e308, residual]})
+
+    assert gcm.distribution_change_linear(graph, old, new, "X") == {"X": residual / 3}
+    assert gcm.distribution_change_linear(graph, new, old, "X") == {"X": -residual / 3}
+
+
+def test_row_order_does_not_matter_when_a_partial_sum_overflows():
+    graph = nx.DiGraph()
+    graph.add_node("X")
+    old = pd.DataFrame({"X": [0.0]})
+    new = pd.DataFrame({"X": [1e308, 1e308, -1e308, -1e308, 1.0]})
+
+    for data in (new, new.iloc[[0, 2, 1, 3, 4]]):
+        assert gcm.distribution_change_linear(graph, old, data, "X") == {"X": 0.2}
+
+
+@pytest.mark.parametrize("residual", [1.0, 1e-20])
+def test_extreme_cancellation_propagates_through_a_fitted_identity_mechanism(residual):
+    graph = nx.DiGraph([("X", "Y")])
+    old = pd.DataFrame({"X": [1e308, -1e308, 0.0]})
+    new = pd.DataFrame({"X": [1e308, -1e308, residual]})
+
+    values = gcm.distribution_change_linear(graph, old.assign(Y=old.X), new.assign(Y=new.X), "Y")
+    assert values["X"] == pytest.approx(residual / 3, rel=1e-14, abs=0)
+    assert values["Y"] == pytest.approx(0.0, abs=residual * 1e-14)
+
+
+def test_small_regime_retains_full_rank_when_the_other_regime_has_extreme_values():
+    graph = nx.DiGraph([("X", "Y")])
+    old = pd.DataFrame({"X": [1e308, -1e308, 0.0]})
+    new = pd.DataFrame({"X": [-1e-20, 0.0, 4e-20]})
+
+    values = gcm.distribution_change_linear(graph, old.assign(Y=old.X), new.assign(Y=3 * new.X), "Y")
+    assert values["X"] == pytest.approx(2e-20, rel=1e-14, abs=0)
+    assert values["Y"] == pytest.approx(1e-20, rel=1e-14, abs=0)
+
+
+@pytest.mark.parametrize("shift", [1.0, 1e-100])
+def test_extreme_finite_observations_with_representable_attribution(shift):
     graph = nx.DiGraph()
     graph.add_node("X")
     old = pd.DataFrame({"X": [-1e308, 1e308]})
-    new = pd.DataFrame({"X": [1.0]})
+    new = pd.DataFrame({"X": [shift]})
 
-    assert gcm.distribution_change_linear(graph, old, new, "X") == {"X": 1.0}
+    assert gcm.distribution_change_linear(graph, old, new, "X") == {"X": shift}
     with pytest.raises(ValueError, match="floating-point range"):
         gcm.distribution_change_linear(graph, old.iloc[:1], old.iloc[1:], "X")
-    with pytest.raises(ValueError, match="floating-point range"):
-        gcm.distribution_change_linear(graph, old, pd.DataFrame({"X": [1e-100]}), "X")
 
 
 def test_cancelling_observations_are_invariant_to_row_order():

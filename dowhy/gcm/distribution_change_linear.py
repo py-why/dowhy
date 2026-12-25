@@ -1,7 +1,8 @@
 """Shapley attribution of a target mean change in an affine causal DAG."""
 
-from itertools import chain, repeat
-from math import fsum
+from fractions import Fraction
+from itertools import chain
+from math import fsum, ldexp
 from typing import Any, Dict, List
 
 import networkx as nx
@@ -50,39 +51,39 @@ def distribution_change_linear(
     indices = {node: i for i, node in enumerate(nodes)}
     parents = [np.array([indices[p] for p in ancestors.predecessors(node)], dtype=int) for node in nodes]
 
-    old, old_origins, old_known_means = _numeric_samples(old_data, nodes)
-    new, new_origins, new_known_means = _numeric_samples(new_data, nodes)
-    # Difference integer origins before converting them to floating point.
-    origins = [new_origin - old_origin for old_origin, new_origin in zip(old_origins, new_origins)]
-    offsets = np.asarray(origins, dtype=float)
-    tails = np.array([origin - int(offset) for origin, offset in zip(origins, offsets)], dtype=float)
-    # Common power-of-two units preserve the model and avoid overflow when centering finite observations.
-    magnitudes = np.maximum.reduce([np.abs(old).max(axis=0), np.abs(new).max(axis=0), np.abs(offsets)])
+    old, old_means, old_centers = _numeric_samples(old_data, nodes)
+    new, new_means, new_centers = _numeric_samples(new_data, nodes)
+    # Express both sets of fitted slopes in common units for each node.
+    magnitudes = np.maximum(np.abs(old).max(axis=0), np.abs(new).max(axis=0))
     exponents = np.frexp(magnitudes)[1]
     try:
         with np.errstate(all="raise"):
-            old_means, old_errors, old_slopes = _fit_conditional_means(
-                np.ldexp(old, -exponents), np.ldexp(old_known_means, -exponents), nodes, parents
-            )
-            new_means, new_errors, new_slopes = _fit_conditional_means(
-                np.ldexp(new, -exponents), np.ldexp(new_known_means, -exponents), nodes, parents
-            )
-            terms = zip(
-                np.ldexp(offsets, -exponents),
-                np.ldexp(tails, -exponents),
-                new_means,
-                -old_means,
-                new_errors,
-                -old_errors,
-            )
-            mean_changes = np.array([fsum(column) for column in terms])
+            old_slopes = _fit_conditional_means(old, old_centers, exponents, nodes, parents)
+            new_slopes = _fit_conditional_means(new, new_centers, exponents, nodes, parents)
+            mean_changes, shift = _scaled_mean_changes(old_means, new_means, exponents)
             values = _integrate_marginal_changes(mean_changes, old_slopes, new_slopes, parents, len(generations))
-            values = np.ldexp(values, exponents[indices[target_node]])
+        # Scalar ldexp rounds subnormal results and still raises on overflow.
+        target_exponent = int(exponents[indices[target_node]]) + shift
+        return {node: ldexp(float(values[i]), target_exponent) for i, node in enumerate(nodes)}
     except (FloatingPointError, OverflowError) as error:
         raise ValueError(
             "The fit or its contributions cannot be represented within the floating-point range."
         ) from error
-    return {node: float(values[i]) for i, node in enumerate(nodes)}
+
+
+def _scaled_mean_changes(
+    old_means: List[Fraction], new_means: List[Fraction], exponents: np.ndarray
+) -> tuple[np.ndarray, int]:
+    # First difference in the original units, then convert to the units of the fitted slopes.
+    changes = [
+        (new - old) / (Fraction(2) ** int(exponent)) for old, new, exponent in zip(old_means, new_means, exponents)
+    ]
+    # The integral is linear in the mean changes. Center their binary exponents around zero
+    # with one common factor so cancellation residuals survive conversion to float.
+    powers = [x.numerator.bit_length() - x.denominator.bit_length() for x in changes if x]
+    shift = (min(powers) + max(powers)) // 2 if powers else 0
+    unit = Fraction(2) ** shift
+    return np.array([float(x / unit) for x in changes]), shift
 
 
 def _integrate_marginal_changes(
@@ -118,7 +119,18 @@ def _integrate_marginal_changes(
     return contributions
 
 
-def _numeric_samples(data: pd.DataFrame, nodes: List[Any]) -> tuple[np.ndarray, List[int], np.ndarray]:
+def _sample_mean(column: np.ndarray) -> Fraction:
+    # Retain the rounding residual so that nearby regime means can be differenced accurately.
+    try:
+        total = fsum(column)
+        residual = fsum(chain(column, (-total,)))
+        return (Fraction(total) + Fraction(residual)) / len(column)
+    except OverflowError:
+        # A finite mean can have an overflowing partial sum, even when the final sum is small.
+        return sum((Fraction(float(x)) for x in column), Fraction()) / len(column)
+
+
+def _numeric_samples(data: pd.DataFrame, nodes: List[Any]) -> tuple[np.ndarray, List[Fraction], List[Fraction]]:
     missing = [node for node in nodes if node not in data.columns]
     if missing:
         raise ValueError(f"Missing columns for nodes: {missing}.")
@@ -132,28 +144,36 @@ def _numeric_samples(data: pd.DataFrame, nodes: List[Any]) -> tuple[np.ndarray, 
         raise ValueError("Each regime must have at least one observation and all values must be finite.")
 
     # Preserve adjacent integer timestamps or counters above 2**53, including unsigned inputs.
-    origins = [0] * len(nodes)
-    known_means = np.full(len(nodes), np.nan)
+    means = []
+    centers = []
     for i, dtype in enumerate(selected.dtypes):
         if is_integer_dtype(dtype):
             integers = selected.iloc[:, i].to_numpy(dtype=object)
-            origins[i], remainder = divmod(sum(integers), len(integers))
-            samples[:, i] = integers - origins[i]
-            known_means[i] = remainder / len(integers)
-    return samples, origins, known_means
+            mean = Fraction(int(sum(integers)), len(integers))
+            origin = mean // 1
+            samples[:, i] = integers - origin
+            centers.append(mean - origin)
+        else:
+            mean = _sample_mean(samples[:, i])
+            centers.append(mean)
+        means.append(mean)
+    return samples, means, centers
 
 
 def _fit_conditional_means(
-    samples: np.ndarray, known_means: np.ndarray, nodes: List[Any], parents: List[np.ndarray]
-) -> tuple[np.ndarray, np.ndarray, List[np.ndarray]]:
-    means = known_means.copy()
-    errors = np.zeros(len(nodes))
-    for i in np.flatnonzero(np.isnan(means)):
-        column = samples[:, i]
-        means[i] = fsum(column) / len(column)
-        # Keep rounding residuals without subtracting a large reference from every small observation.
-        errors[i] = fsum(chain(column, repeat(-means[i], len(column)))) / len(column)
-    centered = (samples - means) - errors
+    samples: np.ndarray, centers: List[Fraction], exponents: np.ndarray, nodes: List[Any], parents: List[np.ndarray]
+) -> List[np.ndarray]:
+    # Scale each regime independently so a large observation in one cannot erase the
+    # variation needed for a full-rank fit in the other.
+    fit_exponents = np.frexp(np.abs(samples).max(axis=0))[1]
+    unit_shifts = exponents - fit_exponents
+    scaled = [x / (Fraction(2) ** int(e)) for x, e in zip(centers, fit_exponents)]
+    rounded = np.array([float(x) for x in scaled])
+    errors = np.array([float(x - Fraction(y)) for x, y in zip(scaled, rounded)])
+    # Only the least-squares fit needs normalized observations. Entries below its precision
+    # can round to zero here without losing their contribution to the marginal means.
+    with np.errstate(under="ignore"):
+        centered = (np.ldexp(samples, -fit_exponents) - rounded) - errors
     slopes = []
     for i, p in enumerate(parents):
         if not p.size:
@@ -163,10 +183,13 @@ def _fit_conditional_means(
         # Scale the design so the numerical rank does not depend on the parents' units.
         scale = np.max(np.abs(design), axis=0)
         scale[scale == 0] = 1
-        coefficients, _, rank, _ = np.linalg.lstsq(design / scale, centered[:, i], rcond=None)
+        with np.errstate(under="ignore"):
+            normalized = design / scale
+        coefficients, _, rank, _ = np.linalg.lstsq(normalized, centered[:, i], rcond=None)
         if len(samples) <= len(p) or rank != len(p):
             raise ValueError(
                 f"The regression for node {nodes[i]!r} requires a full-rank design including an intercept."
             )
-        slopes.append(coefficients / scale)
-    return means, errors, slopes
+        # A slope has units of the response divided by the parent's units.
+        slopes.append(np.ldexp(coefficients / scale, unit_shifts[p] - unit_shifts[i]))
+    return slopes
