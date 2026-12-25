@@ -70,6 +70,8 @@ class RegressionEstimator(CausalEstimator):
 
         self.model = None
         self._data = None  # set by fit(); used by predict() and interventional_outcomes()
+        self._treatment_value = 1
+        self._control_value = 0
 
     def fit(
         self,
@@ -160,8 +162,7 @@ class RegressionEstimator(CausalEstimator):
         return estimate
 
     def _estimate_effect_fn(self, data_df):
-        est = self.estimate_effect(data=data_df, need_conditional_estimates=False)
-        return est.value
+        return self._do(self._treatment_value, data_df) - self._do(self._control_value, data_df)
 
     def _build_features(self, data_df: pd.DataFrame, treatment_values=None):
         treatment_vals = self._encode(data_df[self._target_estimand.treatment_variable], "treatment")
