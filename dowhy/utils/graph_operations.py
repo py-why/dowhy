@@ -89,7 +89,7 @@ def find_ancestor(node_set, node_names, adjacency_matrix, node2idx, idx2node):
 
     def find_ancestor_help(node_name, node_names, adjacency_matrix, node2idx, idx2node):
         ancestors = OrderedSet()
-        nodes_to_visit = LifoQueue(maxsize=len(node_names))
+        nodes_to_visit = LifoQueue()
         nodes_to_visit.put(node2idx[node_name])
         while not nodes_to_visit.empty():
             child = nodes_to_visit.get()
