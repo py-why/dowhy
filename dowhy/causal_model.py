@@ -308,7 +308,9 @@ class CausalModel:
         :param test_significance: Binary flag on whether to additionally do a statistical signficance test for the estimate.
         :param evaluate_effect_strength: (Experimental) Binary flag on whether to estimate the relative strength of the treatment's effect. This measure can be used to compare different treatments for the same outcome (by running this method with different treatments sequentially).
         :param confidence_intervals: (Experimental) Binary flag indicating whether confidence intervals should be computed.
-        :param target_units: (Experimental) The units for which the treatment effect should be estimated. This can be of three types. (1) a string for common specifications of target units (namely, "ate", "att" and "atc"), (2) a lambda function that can be used as an index for the data (pandas DataFrame), or (3) a new DataFrame that contains values of the effect_modifiers and effect will be estimated only for this new data.
+        :param target_units: (Experimental) Target population for the effect. Use a supported population name
+            ("ate", "att", "atc", or "ato" for generalized overlap weighting), a function selecting rows of the data,
+            or a DataFrame of effect modifier values at which to estimate the effect.
         :param effect_modifiers: Names of effect modifier variables can be (optionally) specified here too, since they do not affect identification. If None, the effect_modifiers from the CausalModel are used.
         :param fit_estimator: Boolean flag on whether to fit the estimator.
             Setting it to False is useful to estimate the effect on new data using a previously fitted estimator.

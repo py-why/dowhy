@@ -44,6 +44,14 @@ dowhy.causal\_estimators.generalized\_linear\_model\_estimator module
    :undoc-members:
    :show-inheritance:
 
+dowhy.causal\_estimators.generalized\_overlap\_weighting\_estimator module
+--------------------------------------------------------------------------
+
+.. automodule:: dowhy.causal_estimators.generalized_overlap_weighting_estimator
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 dowhy.causal\_estimators.instrumental\_variable\_estimator module
 -----------------------------------------------------------------
 
