@@ -374,3 +374,76 @@ class TestTwoStageRegressionMediationNDE:
         assert isinstance(estimator._second_stage_model.family, sm.families.Binomial)
         assert isinstance(estimator._second_stage_model_nde.family, sm.families.Binomial)
         assert second_stage._target_estimand.identifier_method != "backdoor"
+
+
+_FRONTDOOR_DOT = "digraph { U[observed=no]; U->X; U->Y; X->M; M->Y; }"
+
+
+class TestTwoStageRegressionTreatmentValues:
+    """The effect of a linear model is proportional to treatment_value - control_value."""
+
+    @staticmethod
+    def _estimate(df, graph, estimand_type, method_name, treatment_value, control_value):
+        model = CausalModel(data=df, treatment="X", outcome="Y", graph=graph)
+        estimand = model.identify_effect(estimand_type=estimand_type, proceed_when_unidentifiable=True)
+        return model.estimate_effect(
+            identified_estimand=estimand,
+            method_name=method_name,
+            treatment_value=treatment_value,
+            control_value=control_value,
+        ).value
+
+    @mark.parametrize(["treatment_value", "control_value"], [(1, 0), (3, 1), (0.5, 0), (0, 1)])
+    @mark.parametrize(
+        ["estimand_type", "true_unit_effect"],
+        [(EstimandType.NONPARAMETRIC_NIE, 0.4), (EstimandType.NONPARAMETRIC_NDE, 0.3)],
+    )
+    def test_mediation_effect_scales_with_treatment_values(
+        self, estimand_type, true_unit_effect, treatment_value, control_value
+    ):
+        effect = self._estimate(
+            _make_mediation_data(),
+            _MEDIATION_GML,
+            estimand_type,
+            "mediation.two_stage_regression",
+            treatment_value,
+            control_value,
+        )
+        contrast = treatment_value - control_value
+        assert effect / contrast == pytest.approx(true_unit_effect, abs=0.1)
+
+    @mark.parametrize(["treatment_value", "control_value"], [(1, 0), (3, 1), (0.5, 0), (0, 1)])
+    def test_frontdoor_effect_scales_with_treatment_values(self, treatment_value, control_value):
+        rng = np.random.default_rng(0)
+        n = 5000
+        U = rng.normal(size=n)
+        X = U + rng.normal(size=n)
+        M = 0.5 * X + rng.normal(size=n)
+        Y = 0.8 * M + U + rng.normal(size=n)
+        effect = self._estimate(
+            pd.DataFrame({"X": X, "M": M, "Y": Y}),
+            _FRONTDOOR_DOT,
+            EstimandType.NONPARAMETRIC_ATE,
+            "frontdoor.two_stage_regression",
+            treatment_value,
+            control_value,
+        )
+        contrast = treatment_value - control_value
+        assert effect / contrast == pytest.approx(0.4, abs=0.1)
+
+    def test_frontdoor_with_categorical_treatment(self):
+        rng = np.random.default_rng(0)
+        n = 5000
+        U = rng.normal(size=n)
+        X = (U + rng.normal(size=n) > 0).astype(int)
+        M = 0.5 * X + rng.normal(size=n)
+        Y = 0.8 * M + U + rng.normal(size=n)
+        effect = self._estimate(
+            pd.DataFrame({"X": np.where(X == 1, "drug", "a_placebo"), "M": M, "Y": Y}),
+            _FRONTDOOR_DOT,
+            EstimandType.NONPARAMETRIC_ATE,
+            "frontdoor.two_stage_regression",
+            "drug",
+            "a_placebo",
+        )
+        assert effect == pytest.approx(0.4, abs=0.1)
