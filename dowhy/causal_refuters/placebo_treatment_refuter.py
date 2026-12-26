@@ -90,15 +90,21 @@ def _get_placebo_names(treatment_names: List[str]) -> List[str]:
     return ["placebo_" + t for t in treatment_names]
 
 
-def _generate_random_placebo(data: pd.DataFrame, treatment_name: str, type_dict: Dict) -> pd.Series:
+def _generate_random_placebo(
+    data: pd.DataFrame,
+    treatment_name: str,
+    type_dict: Dict,
+    random_state: Optional[np.random.RandomState] = None,
+) -> pd.Series:
     """Generate a single random placebo column matching the dtype of *treatment_name*."""
+    rng = np.random if random_state is None else random_state
     dtype = type_dict[treatment_name]
     n = data.shape[0]
     if pd.api.types.is_float_dtype(dtype):
         # Match the scale of the treatment, so that the placebo effect is comparable to the original estimate.
         mean, std_dev = data[treatment_name].mean(), data[treatment_name].std()
         logger.info("Using a Normal Distribution with Mean:{} and Standard Deviation:{}".format(mean, std_dev))
-        return pd.Series(np.random.normal(mean, std_dev, size=n), index=data.index)
+        return pd.Series(rng.normal(mean, std_dev, size=n), index=data.index)
     elif pd.api.types.is_bool_dtype(dtype):
         logger.info(
             "Using a Binomial Distribution with {} trials and {} probability of success".format(
@@ -107,7 +113,7 @@ def _generate_random_placebo(data: pd.DataFrame, treatment_name: str, type_dict:
             )
         )
         return pd.Series(
-            np.random.binomial(DEFAULT_NUMBER_OF_TRIALS, DEFAULT_PROBABILITY_OF_BINOMIAL, n).astype(bool),
+            rng.binomial(DEFAULT_NUMBER_OF_TRIALS, DEFAULT_PROBABILITY_OF_BINOMIAL, n).astype(bool),
             index=data.index,
         )
     elif pd.api.types.is_integer_dtype(dtype):
@@ -117,7 +123,7 @@ def _generate_random_placebo(data: pd.DataFrame, treatment_name: str, type_dict:
             )
         )
         return pd.Series(
-            np.random.randint(low=data[treatment_name].min(), high=data[treatment_name].max() + 1, size=n),
+            rng.randint(low=data[treatment_name].min(), high=data[treatment_name].max() + 1, size=n),
             index=data.index,
         )
     elif isinstance(dtype, pd.CategoricalDtype):
@@ -126,7 +132,7 @@ def _generate_random_placebo(data: pd.DataFrame, treatment_name: str, type_dict:
         logger.info("Using a Discrete Uniform Distribution with the following categories:{}".format(categories))
         return pd.Series(
             pd.Categorical(
-                np.random.choice(categories, size=n),
+                rng.choice(categories, size=n),
                 categories=categories,
                 ordered=treatment.cat.ordered,
             ),
@@ -166,7 +172,7 @@ def _refute_once(
     else:
         new_data = data.copy()
         for t, pname in zip(treatment_names, placebo_names):
-            new_data[pname] = _generate_random_placebo(data, t, type_dict)
+            new_data[pname] = _generate_random_placebo(data, t, type_dict, random_state)
 
     if target_estimand.identifier_method.startswith("iv"):
         new_data = pd.concat((new_data, new_instruments_df), axis=1)
@@ -257,13 +263,20 @@ def refute_placebo_treatment(
 
     type_dict = dict(data.dtypes)
 
+    # Give each simulation its own generator. Parallel jobs would otherwise start from copies of the same state.
+    if random_state is None:
+        random_states = [None] * num_simulations
+    else:
+        seeds = random_state.randint(np.iinfo(np.int32).max, size=num_simulations)
+        random_states = [np.random.RandomState(seed) for seed in seeds]
+
     # Run refutation in parallel
     sample_estimates = Parallel(n_jobs=n_jobs, verbose=verbose)(
         delayed(_refute_once)(
-            data, identified_estimand, estimate, treatment_names, type_dict, placebo_type, random_state
+            data, identified_estimand, estimate, treatment_names, type_dict, placebo_type, simulation_state
         )
-        for _ in tqdm(
-            range(num_simulations),
+        for simulation_state in tqdm(
+            random_states,
             disable=not show_progress_bar,
             colour=CausalRefuter.PROGRESS_BAR_COLOR,
             desc="Refuting Estimates: ",

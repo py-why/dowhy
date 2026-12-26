@@ -7,6 +7,7 @@ from scipy.special import expit
 
 import dowhy.datasets
 from dowhy import CausalModel
+from dowhy.causal_refuters import placebo_treatment_refuter
 
 from .base import SimpleRefuter
 
@@ -242,3 +243,38 @@ def test_placebo_refuter_uses_a_random_placebo_for_continuous_treatment():
         assert abs(placebo.mean() - t.mean()) < 0.25 * t.std()
         assert 0.8 < placebo.std() / t.std() < 1.2
         assert abs(np.corrcoef(placebo, t)[0, 1]) < 0.25
+
+
+@mark.parametrize("dtype", ["float", "int", "bool", "category"])
+@mark.parametrize("placebo_type", ["Random Data", "permute"])
+def test_placebo_refuter_is_reproducible_with_random_state(monkeypatch, dtype, placebo_type):
+    """The same seed gives the same simulations for any number of jobs, and the simulations differ from each other."""
+    rng = np.random.default_rng(0)
+    w = rng.normal(size=100)
+    t = pd.Series(rng.integers(0, 2, size=100)).astype(dtype)
+    df = pd.DataFrame({"w": w, "t": t, "y": w + rng.normal(size=100)})
+    model = CausalModel(data=df, treatment="t", outcome="y", common_causes=["w"])
+    estimand = model.identify_effect(proceed_when_unidentifiable=True)
+    estimate = model.estimate_effect(estimand, method_name="backdoor.linear_regression")
+    effects = []
+    significance_test = placebo_treatment_refuter.test_significance
+
+    def record_effects(estimate, simulations, *args, **kwargs):
+        effects.append(simulations)
+        return significance_test(estimate, simulations, *args, **kwargs)
+
+    monkeypatch.setattr(placebo_treatment_refuter, "test_significance", record_effects)
+    for n_jobs in [1, 1, 2]:
+        model.refute_estimate(
+            estimand,
+            estimate,
+            method_name="placebo_treatment_refuter",
+            placebo_type=placebo_type,
+            num_simulations=4,
+            random_state=42,
+            n_jobs=n_jobs,
+        )
+
+    np.testing.assert_allclose(effects[1], effects[0])
+    np.testing.assert_allclose(effects[2], effects[0])
+    assert len(np.unique(np.round(effects[0], 8))) == 4
