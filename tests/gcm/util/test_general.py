@@ -131,6 +131,66 @@ def test_given_non_contiguous_data_when_calling_setdiff2d_then_does_not_raise_er
     setdiff2d(data.to_numpy(), generated_data.to_numpy())
 
 
+def test_given_non_2d_input_when_calling_setdiff2d_then_raises_value_error():
+    with pytest.raises(ValueError, match="Only support 2D arrays!"):
+        setdiff2d(np.array([1, 2]), np.array([[1, 2]]))
+
+    with pytest.raises(ValueError, match="Only support 2D arrays!"):
+        setdiff2d(np.array([[1, 2]]), np.array([1, 2]))
+
+    with pytest.raises(ValueError, match="Only support 2D arrays!"):
+        setdiff2d(np.array([[1, 2]]), np.zeros((1, 2, 1)))
+
+    with pytest.raises(ValueError, match="Only support 2D arrays!"):
+        setdiff2d(np.array([1, 2]), np.array([1, 2]))
+
+
+def test_given_mismatched_dtypes_when_calling_setdiff2d_then_returns_expected_arrays():
+    res_int_float = setdiff2d(
+        np.array([[1, 2], [3, 4]], dtype=np.int64),
+        np.array([[1.0, 2.0]], dtype=np.float64),
+    )
+    assert res_int_float.dtype == np.int64
+    np.testing.assert_array_equal(res_int_float, np.array([[3, 4]], dtype=np.int64))
+
+    res_int_widths = setdiff2d(
+        np.array([[1, 2], [3, 4]], dtype=np.int64),
+        np.array([[1, 2]], dtype=np.int32),
+    )
+    assert res_int_widths.dtype == np.int64
+    np.testing.assert_array_equal(res_int_widths, np.array([[3, 4]], dtype=np.int64))
+
+    res_float_widths = setdiff2d(
+        np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32),
+        np.array([[1.0, 2.0]], dtype=np.float64),
+    )
+    assert res_float_widths.dtype == np.float32
+    np.testing.assert_array_equal(res_float_widths, np.array([[3.0, 4.0]], dtype=np.float32))
+
+    res_str_widths = setdiff2d(
+        np.array([["a", "b"], ["c", "d"]]),
+        np.array([["a", "b"], ["hello", "world"]]),
+    )
+    np.testing.assert_array_equal(res_str_widths, np.array([["c", "d"]]))
+
+
+def test_given_zero_column_arrays_when_calling_setdiff2d_then_returns_expected_shape():
+    res_removed = setdiff2d(np.empty((2, 0), dtype=np.float64), np.empty((1, 0), dtype=np.float64))
+    assert res_removed.shape == (0, 0)
+    assert res_removed.dtype == np.float64
+
+    res_kept_dedup = setdiff2d(np.empty((2, 0), dtype=np.float64), np.empty((0, 0), dtype=np.float64))
+    assert res_kept_dedup.shape == (1, 0)
+
+    res_kept_unique = setdiff2d(
+        np.empty((2, 0), dtype=np.float64), np.empty((0, 0), dtype=np.float64), assume_unique=True
+    )
+    assert res_kept_unique.shape == (2, 0)
+
+    res_both_empty = setdiff2d(np.empty((0, 0), dtype=np.float64), np.empty((0, 0), dtype=np.float64))
+    assert res_both_empty.shape == (0, 0)
+
+
 def test_given_categorical_data_when_fit_catboost_encoders_and_apply_catboost_encoding_then_returns_expected_feature_vector():
     X = np.array(["A", "B", "A", "D", "C", "C", "C", "A"])
     Y = np.array([1, 2, 3, 4, 2, 3, 4, 2])
