@@ -125,3 +125,43 @@ The steps in ``distribution_change_robust`` are the following:
 4. Attribute the change in the marginal given :math:`T` to :math:`X_j` using Shapley values by comparing :math:`P^{X_n}_{T \bigcup \{j\}}` and :math:`P^{X_n}_{T}`.
 
 For more detailed explanation, see the corresponding paper: `Multiply-Robust Causal Change Attribution <https://arxiv.org/abs/2404.08839>`_
+
+Exact mean attribution for affine mechanisms
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When each node's conditional mean is an affine function of its parents in both regimes,
+:func:`~dowhy.gcm.distribution_change_linear.distribution_change_linear` attributes the change in the target mean to
+individual mechanisms. Supply the known causal DAG and two datasets. The causal interpretation
+assumes that the DAG applies to both regimes and that there are no unmeasured common causes
+of the modeled variables. The function fits an
+ordinary least-squares regression with an intercept at each non-root node and estimates each
+root's marginal mean. All target and ancestor columns must contain finite real numbers, with
+enough independent variation in the parents to identify their slopes in each regime.
+
+Suppose a service's mean request volume increases from 0 to 2 relative to a baseline.
+At the same time, its latency cost per request increases from 1 to 3:
+
+>>> graph = nx.DiGraph([("volume", "latency")])
+>>> old = pd.DataFrame({"volume": [-1, 1], "latency": [-1, 1]})
+>>> new = pd.DataFrame({"volume": [1, 3], "latency": [3, 9]})
+>>> scores = gcm.distribution_change_linear(graph, old, new, "latency")
+>>> {name: round(score, 2) for name, score in scores.items()}
+{'volume': 4.0, 'latency': 2.0}
+
+Changing the volume first adds 2 latency units under the old slope. Changing it last adds
+6 under the new slope. Averaging over both orders assigns 4 units to volume and the remaining
+2 to the latency mechanism. Contributions can have either sign. They sum to the observed
+difference in target means and depend on the supplied DAG and affine model assumptions.
+
+For a larger DAG, let each node independently switch to its new mechanism with probability
+:math:`t`. The expected target mean follows by propagating interpolated slopes and intercepts in
+topological order. A reverse pass computes the marginal contribution of every switch.
+Integrating each contribution over :math:`t \in [0,1]` gives its Shapley value by
+`Owen's multilinear extension <https://doi.org/10.1287/mnsc.18.5.64>`_.
+If the longest ancestral path has :math:`L` nodes, each integrand is a polynomial of degree
+at most :math:`L-1`, so :math:`\lceil L/2\rceil` Gauss–Legendre points suffice. For a fitted
+graph with :math:`V` target/ancestor nodes and :math:`E` edges among them, the graph passes cost
+:math:`O(L(V+E))` time and :math:`O(V+E)` working memory. This calculation is exact up to roundoff
+for the fitted models. Estimates from finite samples retain statistical uncertainty.
+`Takada and Shingaki (2026) <https://arxiv.org/abs/2610.27534>`_ give a related moment-propagation
+and quadrature construction for quadratic alarm scores with separate function and noise players.
