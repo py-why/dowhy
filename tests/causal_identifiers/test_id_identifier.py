@@ -1,3 +1,7 @@
+import itertools
+import threading
+
+import networkx as nx
 import pytest
 
 from dowhy import identify_effect_id
@@ -84,3 +88,17 @@ class TestIDIdentifier(object):
         identified_str = identified_estimand.__str__()
         gt_str = "Sum over {X1}:\n\tPredictor: P(X1,Y)"
         assert identified_str == gt_str
+
+
+def test_when_node_is_reachable_through_many_paths_then_id_algorithm_terminates():
+    # An ancestor with several descendants can be queued more than once before it is visited. With a queue
+    # bounded by the number of nodes, put() blocked forever on a fully connected DAG of five nodes.
+    graph = nx.DiGraph([(a, b) for a, b in itertools.combinations(["A", "B", "C", "X", "Y"], 2)])
+
+    result = []
+    worker = threading.Thread(target=lambda: result.append(identify_effect_id(graph, "X", "Y")), daemon=True)
+    worker.start()
+    worker.join(timeout=30)
+
+    assert not worker.is_alive(), "identify_effect_id did not terminate"
+    assert len(result) == 1
