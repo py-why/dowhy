@@ -679,3 +679,24 @@ def test_given_non_linear_multiclass_mixed_features_when_auto_assign_causal_mode
     assert isinstance(
         causal_model.causal_mechanism("Y").classifier_model.sklearn_model, DecisionTreeClassifier
     ) or isinstance(causal_model.causal_mechanism("Y").classifier_model.sklearn_model, HistGradientBoostingClassifier)
+
+
+def test_given_graph_node_not_in_dataframe_when_assign_causal_mechanisms_then_raises_clear_error():
+    # Regression test for https://github.com/py-why/dowhy/issues/1742
+    causal_model = StructuralCausalModel(nx.DiGraph([("X", "Y")]))
+    # DataFrame missing the "Y" column
+    data = pd.DataFrame({"X": np.random.normal(0, 1, 100)})
+    with pytest.raises(ValueError, match="Y"):
+        assign_causal_mechanisms(causal_model, data)
+
+
+def test_given_integer_node_names_when_assign_causal_mechanisms_then_raises_helpful_error():
+    # Regression test for https://github.com/py-why/dowhy/issues/1742
+    # nx.DiGraph() uses integer node names by default which causes a cryptic KeyError
+    G = nx.DiGraph()
+    G.add_edge(0, 1)
+    causal_model = StructuralCausalModel(G)
+    # DataFrame uses string column names
+    data = pd.DataFrame({"0": np.random.normal(0, 1, 100), "1": np.random.normal(0, 1, 100)})
+    with pytest.raises(ValueError, match="nx.relabel_nodes"):
+        assign_causal_mechanisms(causal_model, data)
