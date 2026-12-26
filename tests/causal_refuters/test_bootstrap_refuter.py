@@ -1,6 +1,11 @@
 import sys
 
+import numpy as np
+import pandas as pd
 from pytest import mark
+
+from dowhy import CausalModel
+from dowhy.causal_refuters.bootstrap_refuter import refute_bootstrap
 
 from .base import SimpleRefuter
 
@@ -138,3 +143,60 @@ class TestDataSubsetRefuter(object):
         refuter_tester.binary_treatment_testsuite(
             num_samples=num_samples, num_common_causes=num_common_causes, tests_to_run="atleast-one-common-cause"
         )
+
+
+def _linear_problem(categorical=False):
+    rng = np.random.default_rng(0)
+    w = rng.normal(size=300)
+    t = (rng.random(300) < 1 / (1 + np.exp(-w))).astype(int)
+    y = 2 * t + w + rng.normal(size=300)
+    data = pd.DataFrame({"w": w, "t": t, "y": y})
+    common_causes = ["w"]
+    if categorical:
+        data["c"] = pd.Categorical(rng.choice(list("abc"), 300))
+        common_causes.append("c")
+    model = CausalModel(data=data, treatment="t", outcome="y", common_causes=common_causes)
+    identified_estimand = model.identify_effect(proceed_when_unidentifiable=True)
+    estimate = model.estimate_effect(identified_estimand, method_name="backdoor.linear_regression")
+    return data, estimate, identified_estimand
+
+
+def test_bootstrap_refuter_categorical_confounder():
+    data, estimate, identified_estimand = _linear_problem(categorical=True)
+
+    refutation = refute_bootstrap(data, identified_estimand, estimate, num_simulations=5, random_state=1)
+
+    assert np.isfinite(refutation.new_effect)
+    assert data["c"].dtype.name == "category"
+
+
+def test_refute_once_flips_categorical_values():
+    from unittest.mock import MagicMock
+
+    from dowhy.causal_refuters.bootstrap_refuter import _refute_once
+
+    data = pd.DataFrame(
+        {
+            "c": pd.Categorical(["a", "b", "c", "a", "b", "c"], categories=["a", "b", "c"], ordered=True),
+            "y": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        }
+    )
+    estimate = MagicMock()
+    new_est = MagicMock()
+    new_est.estimate_effect.return_value.value = 1.0
+    estimate.estimator.get_new_estimator_object.return_value = new_est
+    _refute_once(
+        data=data,
+        target_estimand=None,
+        estimate=estimate,
+        sample_size=len(data),
+        chosen_variables=["c"],
+        noise=0.1,
+        probability_of_change=1.0,
+        random_state=0,
+    )
+    out = new_est.estimate_effect.call_args.args[0]
+    assert out["c"].dtype.name == "category"
+    assert out["c"].cat.ordered is True
+    assert list(out["c"].cat.categories) == ["a", "b", "c"]
+    assert set(out["c"]).issubset({"a", "b", "c"})

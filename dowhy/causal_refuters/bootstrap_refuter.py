@@ -1,5 +1,4 @@
 import logging
-import random
 from typing import List, Optional, Union
 
 import numpy as np
@@ -121,13 +120,21 @@ def _refute_once(
                 )
 
             elif "category" in new_data[variable].dtype.name:
-                categories = new_data[variable].unique()
-                # Find the set difference for each row
-                changed_data = new_data[variable].apply(lambda row: list(set(categories) - set([row])))
-                # Choose one out of the remaining
-                changed_data = changed_data.apply(lambda row: random.choice(row))
-                new_data[variable] = np.where(probs < probability_of_change, changed_data)
-                new_data[variable].astype("category")
+                column = new_data[variable]
+                categories = column.dropna().unique().tolist()
+                if len(categories) < 2:
+                    continue
+                # With the given probability, replace a value by one of the other observed categories
+                values = column.tolist()
+                flip = np.random.uniform(0, 1, sample_size) < probability_of_change
+                for i in np.flatnonzero(flip):
+                    if pd.isna(values[i]):
+                        continue
+                    others = [category for category in categories if category != values[i]]
+                    values[i] = others[np.random.choice(len(others))]
+                new_data[variable] = pd.Categorical(
+                    values, categories=column.cat.categories, ordered=column.cat.ordered
+                )
 
     new_estimator = estimate.estimator.get_new_estimator_object(target_estimand)
     new_estimator.fit(
