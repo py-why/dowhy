@@ -1,3 +1,4 @@
+import networkx as nx
 import numpy as np
 import pandas as pd
 from pytest import mark
@@ -282,3 +283,41 @@ class TestPandasDoAPI(object):
             assert len(causal_df) == N
             assert (causal_df["v"] == value).all()
             assert variable_types == expected_variable_types
+
+    @mark.parametrize("method", ["weighting", "multivariate_weighting"])
+    @mark.parametrize("treatment_type", ["b", "d"])
+    def test_pandas_api_empty_adjustment_set(self, method, treatment_type):
+        # x1 only affects the outcome, so there is no confounder to adjust for (GH-83).
+        rng = np.random.default_rng(0)
+        N = 5000
+        x1 = rng.normal(size=N)
+        v = rng.binomial(1, 0.3, size=N)
+        y = 2.0 * v + x1 + rng.normal(size=N)
+        df = pd.DataFrame({"x1": x1, "v": v, "y": y})
+
+        causal_df = df.causal.do(
+            x="v",
+            variable_types={"v": treatment_type, "x1": "c", "y": "c"},
+            outcome="y",
+            method=method,
+            graph=nx.DiGraph([("x1", "y"), ("v", "y")]),
+        )
+
+        means = causal_df.groupby("v")["y"].mean()
+        np.testing.assert_allclose(means[1] - means[0], 2.0, atol=0.3)
+        # Inverse propensity weighting balances the two treatment groups.
+        np.testing.assert_allclose(causal_df["v"].mean(), 0.5, atol=0.05)
+
+    def test_pandas_api_empty_adjustment_set_continuous_treatment(self):
+        rng = np.random.default_rng(0)
+        N = 1000
+        v = rng.normal(size=N)
+        y = 2.0 * v + rng.normal(size=N)
+        df = pd.DataFrame({"v": v, "y": y})
+
+        causal_df = df.causal.do(
+            x="v", variable_types={"v": "c", "y": "c"}, outcome="y", method="weighting", common_causes=[]
+        )
+
+        slope = LinearRegression().fit(causal_df[["v"]], causal_df["y"]).coef_[0]
+        np.testing.assert_allclose(slope, 2.0, atol=0.4)

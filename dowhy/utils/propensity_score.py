@@ -3,7 +3,7 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.multiclass import OneVsRestClassifier
 from sklearn.preprocessing import LabelEncoder
-from statsmodels.nonparametric.kernel_density import EstimatorSettings, KDEMultivariateConditional
+from statsmodels.nonparametric.kernel_density import EstimatorSettings, KDEMultivariate, KDEMultivariateConditional
 
 from dowhy.utils.encoding import one_hot_encode
 
@@ -48,7 +48,14 @@ def state_propensity_score(data, covariates, treatments, variable_types=None):
     return np.exp(scores)
 
 
+def marginal_treatment_probability(treatment):
+    """Return P(T=t) for each observation, the propensity score when there are no covariates to condition on."""
+    return treatment.map(treatment.value_counts(normalize=True)).to_numpy(dtype=float)
+
+
 def binary_treatment_model(data, covariates, treatment, variable_types):
+    if not covariates:
+        return marginal_treatment_probability(data[treatment])
     data, covariates = binarize_discrete(data, covariates, variable_types)
     model = LogisticRegression(solver="lbfgs")
     model = model.fit(data[covariates], data[treatment])
@@ -58,6 +65,8 @@ def binary_treatment_model(data, covariates, treatment, variable_types):
 
 
 def categorical_treatment_model(data, covariates, treatment, variable_types):
+    if not covariates:
+        return marginal_treatment_probability(data[treatment])
     data, covariates = binarize_discrete(data, covariates, variable_types)
     model = OneVsRestClassifier(LogisticRegression(solver="lbfgs"))
     data[treatment], encoder = discrete_to_integer(data[treatment])
@@ -81,6 +90,9 @@ def continuous_treatment_model(data, covariates, treatment, variable_types):
 
     indep_type = get_type_string(covariates, variable_types)
     dep_type = get_type_string([treatment], variable_types)
+
+    if not covariates:
+        return KDEMultivariate(data=data[treatment], var_type=dep_type, bw=bw, defaults=defaults).pdf()
 
     model = KDEMultivariateConditional(
         endog=data[treatment],
