@@ -1,6 +1,7 @@
+import pandas as pd
 import pytest
 
-from dowhy import identify_effect_id
+from dowhy import CausalModel, identify_effect_id
 from dowhy.causal_graph import CausalGraph
 from dowhy.graph import build_graph_from_str
 
@@ -84,3 +85,11 @@ class TestIDIdentifier(object):
         identified_str = identified_estimand.__str__()
         gt_str = "Sum over {X1}:\n\tPredictor: P(X1,Y)"
         assert identified_str == gt_str
+
+    @pytest.mark.parametrize("graph", ["digraph{U->X;U->Y;X->Y;}", "digraph{X->U;X->Y;}"])
+    def test_unobserved_variable_raises(self, graph):
+        """U is not in the data, so the result must not use it."""
+        data = pd.DataFrame({"X": [0, 1], "Y": [0, 1]})
+        model = CausalModel(data, treatment="X", outcome="Y", graph=graph)
+        with pytest.raises(NotImplementedError, match=r"\['U'\]"):
+            model.identify_effect(method_name="id-algorithm")
