@@ -500,8 +500,7 @@ def test_given_categorical_data_when_print_auto_summary_then_returns_expected_fo
     assert len(summary_result._nodes["X4"]["model_performances"]) == 0
     assert len(summary_result._nodes["Y"]["model_performances"]) > 0
 
-    assert (
-        """The following types of causal mechanisms are considered for the automatic selection:
+    assert """The following types of causal mechanisms are considered for the automatic selection:
 
 If root node:
 An empirical distribution, i.e., the distribution is represented by randomly sampling from the provided data. This provides a flexible and non-parametric way to model the marginal distribution and is valid for all types of data modalities.
@@ -535,9 +534,7 @@ Node X3 is a root node. Therefore, assigning 'Empirical Distribution' to the nod
 Node X4 is a root node. Therefore, assigning 'Empirical Distribution' to the node representing the marginal distribution.
 
 --- Node: Y
-Node Y is a non-root node with categorical data. Assigning 'Classifier FCM based on """
-        in summary_string
-    )
+Node Y is a non-root node with categorical data. Assigning 'Classifier FCM based on """ in summary_string
     assert "This represents the causal relationship as Y := f(X0,X1,X2,X3,X4,N)." in summary_string
     assert "For the model selection, the following models were evaluated on the log loss metric:" in summary_string
     assert (

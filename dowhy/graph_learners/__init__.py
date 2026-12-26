@@ -30,7 +30,7 @@ def get_library_class_object(module_method_name, *args, **kwargs):
     """
     # from https://www.bnmetrics.com/blog/factory-pattern-in-python3-simple-version
     try:
-        (module_name, _, class_name) = module_method_name.rpartition(".")
+        module_name, _, class_name = module_method_name.rpartition(".")
         discovery_module = import_module(module_name)
         discovery_class = getattr(discovery_module, class_name)
 

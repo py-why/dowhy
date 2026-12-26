@@ -34,13 +34,11 @@ def test_equation_parser_fit_func_is_giving_correct_results():
 
 
 def test_variables_are_sorted_alphabetically_in_custom_predict_method():
-    causal_model = create_causal_model_from_equations(
-        """
+    causal_model = create_causal_model_from_equations("""
     A = norm(loc=0,scale=0.1)
     B = norm(loc=0, scale=0.1)
     Y = 0.5*B + 2*A+ norm(loc=0, scale=0.1)
-    """
-    )
+    """)
     A = np.random.normal(0, 0.1, 10)
     B = np.random.normal(0, 0.1, 10)
     Y = 0.5 * B + 2 * A
@@ -51,14 +49,12 @@ def test_variables_are_sorted_alphabetically_in_custom_predict_method():
 
 
 def test_unknown_causal_model_relationship_is_undefined():
-    causal_model = create_causal_model_from_equations(
-        """
+    causal_model = create_causal_model_from_equations("""
     A = norm(loc=0,scale=0.1)
     B = norm(loc=0, scale=0.1)
     Y = 0.5*B + 2*A+ norm(loc=0, scale=0.1)
     Z->Y,A
-    """
-    )
+    """)
     assert "Z" in causal_model.graph.nodes
     try:
         mech = causal_model.causal_mechanism("Z")
@@ -68,15 +64,13 @@ def test_unknown_causal_model_relationship_is_undefined():
 
 
 def test_known_causal_model_node_is_correctly_identified():
-    causal_model = create_causal_model_from_equations(
-        """
+    causal_model = create_causal_model_from_equations("""
     A = norm(loc=0,scale=0.1)
     B = norm(loc=0, scale=0.1)
     Y = 0.5*B + 2*A+ norm(loc=0, scale=0.1)
     Z->Y,A
     C = exp(A) + 5 * Z + parametric()
-    """
-    )
+    """)
     list_of_nodes = {"A", "B", "C", "Z", "Y"}
     list_of_nodes_from_graph = set(causal_model.graph.nodes)
     assert list_of_nodes.issubset(list_of_nodes_from_graph) and list_of_nodes_from_graph.issubset(list_of_nodes)
@@ -106,14 +100,12 @@ def _generate_data():
 
 
 def _get_causal_model_from_eq():
-    causal_model = create_causal_model_from_equations(
-        """
+    causal_model = create_causal_model_from_equations("""
     X0 = norm(loc=0,scale=0.1)
     X1 = 2*X0 + norm(loc=0, scale=0.1)
     X2 = 0.5*X0 + norm(loc=0, scale=0.1)
     X3 = 0.5*X2 + norm(loc=0, scale=0.1)
-    """
-    )
+    """)
     return causal_model
 
 
