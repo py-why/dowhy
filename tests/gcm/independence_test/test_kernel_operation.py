@@ -55,3 +55,11 @@ def test_given_dependent_discrete_data_when_approx_kernel_based_with_delta_kerne
     )
 
     assert p_value < 0.05
+
+
+@pytest.mark.parametrize("dtype", [float, object])
+def test_given_missing_values_when_approximate_delta_kernel_features_then_raises_error(dtype):
+    X = np.array([[np.nan], [0.0], [1.0]], dtype=dtype)
+
+    with pytest.raises(ValueError, match="contains NaN"):
+        approximate_delta_kernel_features(X, 2)

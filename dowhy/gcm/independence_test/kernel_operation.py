@@ -92,7 +92,9 @@ def approximate_delta_kernel_features(X: np.ndarray, num_random_components: int)
         return float(np.array_equal(x, y))
 
     # Encode all values at once. Replacing them one by one in X can merge a value with an already assigned code.
-    encoded_X = np.unique(X, return_inverse=True)[1].reshape(X.shape)
+    encoded_X = np.unique(X, return_inverse=True)[1].reshape(X.shape).astype(float)
+    # Keep missing values as NaN (the only value not equal to itself), so that Nystroem rejects them.
+    encoded_X[X != X] = np.nan
 
     return Nystroem(kernel=delta_function, n_components=num_random_components).fit_transform(encoded_X)
 
