@@ -663,20 +663,25 @@ class CausalEstimator:
         sorted_null_estimates = np.sort(self._bootstrap_null_estimates.estimates)
         self.logger.debug("Null estimates: {0}".format(sorted_null_estimates))
         median_estimate = sorted_null_estimates[int(num_null_simulations / 2)]
-        # Doing a two-sided test
+        # Number of null estimates at least as extreme as the estimate, in the estimate's tail.
+        # Integer counts keep the p-value exact and identical for symmetric upper and lower tails.
         if estimate_value > median_estimate:
             # Being conservative with the p-value reported
             estimate_index = np.searchsorted(sorted_null_estimates, estimate_value, side="left")
-            p_value = 1 - (estimate_index / num_null_simulations)
-        if estimate_value <= median_estimate:
+            tail_count = num_null_simulations - estimate_index
+        else:
             # Being conservative with the p-value reported
             estimate_index = np.searchsorted(sorted_null_estimates, estimate_value, side="right")
-            p_value = estimate_index / num_null_simulations
-        # If the estimate_index is 0, it depends on the number of simulations
-        if p_value == 0:
-            p_value = (0, 1 / len(sorted_null_estimates))  # a tuple determining the range.
-        elif p_value == 1:
+            tail_count = estimate_index
+        # Doing a two-sided test: double the tail fraction, capped at 1.
+        # If the estimate is more extreme than every null estimate, the p-value
+        # depends on the number of simulations, so a tuple determining the range is reported.
+        if tail_count == 0:
+            p_value = (0, min(1.0, 2 / len(sorted_null_estimates)))
+        elif tail_count == num_null_simulations:
             p_value = (1 - 1 / len(sorted_null_estimates), 1)
+        else:
+            p_value = min(1.0, 2 * tail_count / num_null_simulations)
         signif_dict = {"p_value": p_value}
         return signif_dict
 
