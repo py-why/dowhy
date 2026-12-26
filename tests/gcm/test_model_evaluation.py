@@ -4,6 +4,7 @@ import pandas as pd
 from _pytest.python_api import approx
 from flaky import flaky
 from scipy import stats
+from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor, RandomForestClassifier, RandomForestRegressor
 from sklearn.metrics import mean_squared_error
 
 from dowhy.gcm import (
@@ -371,3 +372,18 @@ Always double check the made model assumptions with respect to the graph structu
 All these evaluations give some insight into the goodness of the causal model, but should not be overinterpreted, since some causal relationships can be intrinsically hard to model. Furthermore, many algorithms are fairly robust against misspecifications or poor performances of causal mechanisms."""
         in summary_string
     )
+
+
+def test_given_default_config_when_creating_baseline_forests_then_tree_growth_is_bounded():
+    config = EvaluateCausalModelConfig()
+    forest_types = (RandomForestRegressor, ExtraTreesRegressor, RandomForestClassifier, ExtraTreesClassifier)
+
+    baseline_models = [
+        factory().sklearn_model for factory in config.baseline_models_regression + config.baseline_models_classification
+    ]
+    forests = [model for model in baseline_models if isinstance(model, forest_types)]
+
+    assert len(forests) == 3
+    for forest in forests:
+        params = forest.get_params()
+        assert params["min_samples_leaf"] > 1 or params["max_depth"] is not None
