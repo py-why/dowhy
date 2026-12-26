@@ -187,6 +187,20 @@ def test_given_noise_sample_when_estimate_counterfactual_then_returns_correct_sa
     assert sample["X3"].to_numpy().squeeze() == approx(5, abs=0.05)
 
 
+@pytest.mark.parametrize("data_argument", ["observed_data", "noise_data"])
+def test_given_data_with_custom_index_when_estimate_counterfactual_then_index_is_preserved(data_argument):
+    causal_model, _ = _create_and_fit_simple_probabilistic_causal_model()
+
+    data = pd.DataFrame(
+        {"X0": [1.0, 2.0, 3.0], "X1": [2.0, 4.0, 6.0], "X2": [0.5, 1.0, 1.5], "X3": [0.1, 0.2, 0.3]}, index=[2, 0, 1]
+    )
+
+    samples = counterfactual_samples(causal_model, dict(X0=lambda x: x + 1), **{data_argument: data})
+
+    pd.testing.assert_index_equal(samples.index, data.index)
+    assert (samples["X0"] - data["X0"]).to_numpy() == approx(1)
+
+
 def test_when_estimate_counterfactual_without_observed_or_noise_data_then_raise_error():
     causal_model, _ = _create_and_fit_simple_probabilistic_causal_model()
 
