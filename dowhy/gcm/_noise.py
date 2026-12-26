@@ -41,7 +41,9 @@ def compute_noise_from_data(causal_model: InvertibleStructuralCausalModel, obser
     validate_causal_dag(causal_model.graph)
 
     sorted_noise = list(nx.topological_sort(causal_model.graph))
-    noise = pd.DataFrame(np.empty((observed_data.shape[0], len(sorted_noise))), columns=sorted_noise)
+    noise = pd.DataFrame(
+        np.empty((observed_data.shape[0], len(sorted_noise))), columns=sorted_noise, index=observed_data.index
+    )
 
     for node in sorted_noise:
         if is_root_node(causal_model.graph, node):

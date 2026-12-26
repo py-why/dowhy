@@ -121,7 +121,7 @@ def counterfactual_samples(
     :param noise_data: Data of noise terms corresponding to nodes in the causal graph. If not provided,
                        these have to be estimated from observed data. Then we require causal models of nodes to be
                        invertible.
-    :return: Estimated counterfactual data.
+    :return: Estimated counterfactual data, with the same index as the given observed_data or noise_data.
     """
     for node in interventions:
         validate_node_in_graph(causal_model.graph, node)
@@ -153,7 +153,9 @@ def _counterfactual_samples(
 ) -> pd.DataFrame:
     topologically_sorted_nodes = list(nx.topological_sort(scm.graph))
     samples = pd.DataFrame(
-        np.empty((noise_data.shape[0], len(topologically_sorted_nodes))), columns=topologically_sorted_nodes
+        np.empty((noise_data.shape[0], len(topologically_sorted_nodes))),
+        columns=topologically_sorted_nodes,
+        index=noise_data.index,
     )
 
     for node in topologically_sorted_nodes:
