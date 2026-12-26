@@ -98,6 +98,11 @@ class CausalAccessor(object):
                 mediator_nodes=None,
             )
 
+        if variable_types:
+            # Work on a copy: the missing types are filled in below and the samplers add entries for
+            # dummy-encoded discrete variables, neither of which should leak into the caller's dictionary.
+            variable_types = dict(variable_types)
+
         if not bool(variable_types):  # check if the variables dictionary is empty
             variable_types = dict(self._obj.dtypes)  # Convert the series containing data types to a dictionary
             for key in variable_types.keys():
