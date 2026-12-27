@@ -1,6 +1,6 @@
 import numpy as np
 
-from dowhy.datasets import linear_dataset, sales_dataset
+from dowhy.datasets import dataset_from_random_graph, linear_dataset, sales_dataset
 from dowhy.graph import build_graph_from_str
 
 
@@ -60,3 +60,23 @@ def test_linear_dataset_dot_graph_includes_common_cause_to_frontdoor_edges():
     assert dot_graph.has_edge("W0", "FD0")
     assert dot_graph.has_edge("W1", "FD0")
     assert set(dot_graph.edges()) == set(gml_graph.edges())
+
+
+def test_dataset_from_random_graph_prob_type_of_data_order():
+    """prob_type_of_data is documented as (discrete, binary, continuous)."""
+    num_vars = 8
+
+    all_discrete = dataset_from_random_graph(num_vars=num_vars, num_samples=50, prob_type_of_data=(1, 0, 0))
+    assert len(all_discrete["discrete_columns"]) == num_vars
+    assert all_discrete["binary_columns"] == []
+    assert all_discrete["continuous_columns"] == []
+
+    all_binary = dataset_from_random_graph(num_vars=num_vars, num_samples=50, prob_type_of_data=(0, 1, 0))
+    assert len(all_binary["binary_columns"]) == num_vars
+    assert all_binary["continuous_columns"] == []
+    assert set(np.unique(all_binary["df"].to_numpy())).issubset({0, 1})
+
+    all_continuous = dataset_from_random_graph(num_vars=num_vars, num_samples=50, prob_type_of_data=(0, 0, 1))
+    assert len(all_continuous["continuous_columns"]) == num_vars
+    assert all_continuous["binary_columns"] == []
+    assert all_continuous["discrete_columns"] == []
