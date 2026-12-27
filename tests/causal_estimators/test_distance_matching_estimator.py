@@ -103,6 +103,93 @@ class TestDistanceMatchingEstimator:
             assert (matched_controls["v0"] == 0).all()
             assert (matched_controls["W_cat"] == treated_group).all()
 
+    def test_exact_match_restricts_atc_matches_to_same_group(self, binary_treatment_dataset_with_exact_col):
+        """With exact_match_cols, every treated unit matched to a control unit must share the same W_cat value."""
+        data = binary_treatment_dataset_with_exact_col
+        model = CausalModel(data=data, treatment="v0", outcome="y", graph=GML_TWO_CAUSES)
+        estimand = model.identify_effect(proceed_when_unidentifiable=True)
+        estimate = model.estimate_effect(
+            estimand,
+            method_name="backdoor.distance_matching",
+            target_units="atc",
+            method_params={"fit_params": {"exact_match_cols": ["W_cat"]}},
+        )
+        estimator = estimate.estimator
+        control_indices = data.index[data["v0"] == 0]
+
+        assert estimator.matched_indices_atc is not None
+        assert len(estimator.matched_indices_atc) == len(control_indices)
+
+        for control_idx, matched_treated_indices in estimator.matched_indices_atc.items():
+            matched_treated = data.loc[matched_treated_indices]
+
+            assert len(matched_treated) > 0
+            assert (matched_treated["v0"] == 1).all()
+            assert (matched_treated["W_cat"] == data.loc[control_idx, "W_cat"]).all()
+
+    @pytest.mark.parametrize("target_units", ["att", "atc", "ate"])
+    def test_exact_match_removes_confounding_by_exact_col(self, target_units):
+        """The exact-match column is the only confounder that differs between the candidate matches, so the estimate
+        only equals the true effect of 10 if units are matched within the same group. Regression test for ATC/ATE
+        ignoring exact_match_cols."""
+        data = pd.DataFrame(
+            {
+                "W": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                "W_cat": [0, 0, 0, 1, 1, 1],
+                "v0": [1, 0, 0, 1, 1, 0],
+                "y": [10.0, 0.0, 0.0, 110.0, 110.0, 100.0],
+            }
+        )
+        model = CausalModel(data=data, treatment="v0", outcome="y", graph=GML_TWO_CAUSES)
+        estimand = model.identify_effect(proceed_when_unidentifiable=True)
+        estimate = model.estimate_effect(
+            estimand,
+            method_name="backdoor.distance_matching",
+            target_units=target_units,
+            method_params={"fit_params": {"exact_match_cols": ["W_cat"]}},
+        )
+        assert estimate.value == pytest.approx(10.0)
+
+    def test_exact_match_ate_ignores_unmatched_units(self):
+        """Units in an exact-match group without the other treatment arm are skipped, so adding such a group must not
+        change the ATE."""
+        data = pd.DataFrame(
+            {
+                "W": [0.0] * 6,
+                "W_cat": [0, 0, 0, 1, 1, 1],
+                "v0": [1, 0, 0, 1, 1, 0],
+                "y": [10.0, 0.0, 0.0, 120.0, 120.0, 100.0],
+            }
+        )
+        control_only = pd.DataFrame({"W": [0.0], "W_cat": [2], "v0": [0], "y": [50.0]})
+        estimates = []
+        for df in [data, pd.concat([data, control_only], ignore_index=True)]:
+            model = CausalModel(data=df, treatment="v0", outcome="y", graph=GML_TWO_CAUSES)
+            estimand = model.identify_effect(proceed_when_unidentifiable=True)
+            estimate = model.estimate_effect(
+                estimand,
+                method_name="backdoor.distance_matching",
+                target_units="ate",
+                method_params={"fit_params": {"exact_match_cols": ["W_cat"]}},
+            )
+            estimates.append(estimate.value)
+        # ATT = (10 + 20 + 20) / 3, ATC = (10 + 10 + 20) / 3, over 3 matched treated and 3 matched control units
+        assert estimates == pytest.approx([15.0, 15.0])
+
+    @pytest.mark.parametrize("target_units", ["att", "atc", "ate"])
+    def test_exact_match_without_comparable_units_raises(self, target_units):
+        """No exact-match group contains both treated and control units, so there is nothing to compare."""
+        data = pd.DataFrame({"W": [0.0] * 4, "W_cat": [0, 0, 1, 1], "v0": [1, 1, 0, 0], "y": [1.0, 2.0, 3.0, 4.0]})
+        model = CausalModel(data=data, treatment="v0", outcome="y", graph=GML_TWO_CAUSES)
+        estimand = model.identify_effect(proceed_when_unidentifiable=True)
+        with pytest.raises(ValueError, match="exact_match_cols"):
+            model.estimate_effect(
+                estimand,
+                method_name="backdoor.distance_matching",
+                target_units=target_units,
+                method_params={"fit_params": {"exact_match_cols": ["W_cat"]}},
+            )
+
     @pytest.mark.parametrize("target_units", ["att", "atc", "ate"])
     def test_exact_match_estimate_finite(self, binary_treatment_dataset_with_exact_col, target_units):
         """Estimates with exact_match_cols should be finite for all target_units."""

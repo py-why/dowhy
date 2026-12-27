@@ -250,6 +250,7 @@ class DistanceMatchingEstimator(CausalEstimator):
                     att += treated_outcome - control_outcome
 
                 att /= numtreatedunits
+                total_treated_matched = numtreatedunits
                 if target_units == "att":
                     est = att
                 elif target_units == "ate":
@@ -291,42 +292,69 @@ class DistanceMatchingEstimator(CausalEstimator):
                         self.matched_indices_att[group_treated_index[i]] = matched_ctrl_idx
                     total_treated_matched += num_group_treated
 
-                if total_treated_matched > 0:
-                    att /= total_treated_matched
+                if total_treated_matched == 0:
+                    raise ValueError(
+                        "No treated unit has a control unit with the same values of exact_match_cols, "
+                        "so the effect cannot be estimated"
+                    )
+                att /= total_treated_matched
 
                 if target_units == "att":
                     est = att
                 elif target_units == "ate":
-                    est = att * numtreatedunits
+                    est = att * total_treated_matched
 
         if fit_atc:
-            # Now computing ATC using the full treated/control DataFrames (not group-level subsets).
-            treated = treated_all
-            control = control_all
-            treated_neighbors = self._build_nearest_neighbors().fit(
-                treated[self._observed_common_causes.columns].values
-            )
-            distances, indices = treated_neighbors.kneighbors(control[self._observed_common_causes.columns].values)
+            # estimate ATC on control units by summing over difference between matched neighbors.
+            # With exact_match_cols, a control unit is only matched to treated units of the same group.
+            if self.exact_match_cols is None:
+                groups = [(treated_all, control_all)]
+            else:
+                groups = (
+                    (
+                        group.loc[group[self._target_estimand.treatment_variable[0]] == 1],
+                        group.loc[group[self._target_estimand.treatment_variable[0]] == 0],
+                    )
+                    for _, group in updated_df.groupby(self.exact_match_cols)
+                )
 
             atc = 0
-            for i in range(numcontrolunits):
-                control_outcome = control.iloc[i][self._target_estimand.outcome_variable[0]].item()
-                treated_outcome = np.mean(treated.iloc[indices[i]][self._target_estimand.outcome_variable[0]].values)
-                atc += treated_outcome - control_outcome
+            total_control_matched = 0
+            self.matched_indices_atc = {}
+            for group_treated, group_control in groups:
+                if group_treated.shape[0] == 0 or group_control.shape[0] == 0:
+                    continue
+                treated_neighbors = self._build_nearest_neighbors().fit(
+                    group_treated[self._observed_common_causes.columns].values
+                )
+                distances, indices = treated_neighbors.kneighbors(
+                    group_control[self._observed_common_causes.columns].values
+                )
 
-            atc /= numcontrolunits
+                # Return indices in the original dataframe
+                group_control_index = group_control.index.tolist()
+                for i in range(group_control.shape[0]):
+                    control_outcome = group_control.iloc[i][self._target_estimand.outcome_variable[0]].item()
+                    matched_treated = group_treated.iloc[indices[i]]
+                    treated_outcome = np.mean(matched_treated[self._target_estimand.outcome_variable[0]].values)
+                    atc += treated_outcome - control_outcome
+                    self.matched_indices_atc[group_control_index[i]] = matched_treated.index.tolist()
+                total_control_matched += group_control.shape[0]
+
+            if total_control_matched == 0:
+                raise ValueError(
+                    "No control unit has a treated unit with the same values of exact_match_cols, "
+                    "so the effect cannot be estimated"
+                )
+            atc /= total_control_matched
 
             if target_units == "atc":
                 est = atc
             elif target_units == "ate":
-                est += atc * numcontrolunits
-                est /= numtreatedunits + numcontrolunits
-
-            # Return indices in the original dataframe
-            self.matched_indices_atc = {}
-            control_df_index = control.index.tolist()
-            for i in range(numcontrolunits):
-                self.matched_indices_atc[control_df_index[i]] = treated.iloc[indices[i]].index.tolist()
+                # Weight ATT and ATC by the number of units that were matched, so units skipped by
+                # exact_match_cols do not change the estimate.
+                est += atc * total_control_matched
+                est /= total_treated_matched + total_control_matched
 
         estimate = CausalEstimate(
             data=data,
