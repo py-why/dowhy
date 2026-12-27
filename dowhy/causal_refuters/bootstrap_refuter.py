@@ -5,7 +5,7 @@ from typing import List, Optional, Union
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
-from sklearn.utils import resample
+from sklearn.utils import check_random_state, resample
 from tqdm.auto import tqdm
 
 from dowhy.causal_estimator import CausalEstimate
@@ -54,7 +54,9 @@ class BootstrapRefuter(CausalRefuter):
       It is ``noise`` by default, only if the value of ``noise`` is less than 1.
     :type probability_of_change: float, optional
 
-    :param random_state: The seed value to be added if we wish to repeat the same random behavior. For this purpose, we repeat the same seed in the psuedo-random generator.
+    :param random_state: Seed or random generator used to derive a separate seed for each bootstrap simulation.
+        For a fixed set of chosen variables, an integer seed makes sampling and float/boolean noise reproducible
+        while samples vary across simulations.
     :type random_state: int, RandomState, optional
     """
 
@@ -102,20 +104,18 @@ def _refute_once(
     noise: float = 0.1,
     probability_of_change: Optional[float] = None,
 ):
-    if random_state is None:
-        new_data = resample(data, n_samples=sample_size)
-    else:
-        new_data = resample(data, n_samples=sample_size, random_state=random_state)
+    rng = check_random_state(random_state)
+    new_data = resample(data, n_samples=sample_size, random_state=rng)
 
     if chosen_variables is not None:
         for variable in chosen_variables:
 
             if ("float" or "int") in new_data[variable].dtype.name:
                 scaling_factor = new_data[variable].std()
-                new_data[variable] += np.random.normal(loc=0.0, scale=noise * scaling_factor, size=sample_size)
+                new_data[variable] += rng.normal(loc=0.0, scale=noise * scaling_factor, size=sample_size)
 
             elif "bool" in new_data[variable].dtype.name:
-                probs = np.random.uniform(0, 1, sample_size)
+                probs = rng.uniform(0, 1, sample_size)
                 new_data[variable] = np.where(
                     probs < probability_of_change, np.logical_not(new_data[variable]), new_data[variable]
                 )
@@ -167,7 +167,9 @@ def refute_bootstrap(
     :param target_estimand: IdentifiedEstimand: Identified estimand to run the refutation
     :param estimate: CausalEstimate: Estimate to run the refutation
     :param num_simulations: The number of simulations to be run, ``CausalRefuter.DEFAULT_NUM_SIMULATIONS`` by default
-    :param random_state: The seed value to be added if we wish to repeat the same random behavior. For this purpose, we repeat the same seed in the psuedo-random generator.
+    :param random_state: Seed or random generator used to derive a separate seed for each bootstrap simulation.
+        For a fixed set of chosen variables, an integer seed makes sampling and float/boolean noise reproducible
+        while samples vary across simulations.
     :param sample_size: The size of each bootstrap sample and is the size of the original data by default
     :param required_variables: The list of variables to be used as the input for ``y~f(W)``
       This is ``True`` by default, which in turn selects all variables leaving the treatment and the outcome
@@ -217,12 +219,20 @@ def refute_bootstrap(
 
     logger.info("Refutation over {} simulated datasets of size {} each".format(num_simulations, sample_size))
 
+    # Derive seeds before dispatch so workers never restart from the same integer seed
+    # or receive identical copies of a RandomState in parallel.
+    if random_state is None:
+        per_simulation_seeds = [None] * num_simulations
+    else:
+        rng = check_random_state(random_state)
+        per_simulation_seeds = [int(rng.randint(0, 2**31 - 1)) for _ in range(num_simulations)]
+
     sample_estimates = Parallel(n_jobs=n_jobs, verbose=verbose)(
         delayed(_refute_once)(
-            data, target_estimand, estimate, chosen_variables, random_state, sample_size, noise, probability_of_change
+            data, target_estimand, estimate, chosen_variables, seed, sample_size, noise, probability_of_change
         )
-        for _ in tqdm(
-            range(num_simulations),
+        for seed in tqdm(
+            per_simulation_seeds,
             colour=CausalRefuter.PROGRESS_BAR_COLOR,
             disable=not show_progress_bar,
             desc="Refuting Estimates: ",
