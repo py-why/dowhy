@@ -250,6 +250,7 @@ class DistanceMatchingEstimator(CausalEstimator):
                     att += treated_outcome - control_outcome
 
                 att /= numtreatedunits
+                total_treated_matched = numtreatedunits
                 if target_units == "att":
                     est = att
                 elif target_units == "ate":
@@ -291,13 +292,17 @@ class DistanceMatchingEstimator(CausalEstimator):
                         self.matched_indices_att[group_treated_index[i]] = matched_ctrl_idx
                     total_treated_matched += num_group_treated
 
-                if total_treated_matched > 0:
-                    att /= total_treated_matched
+                if total_treated_matched == 0:
+                    raise ValueError(
+                        "No treated unit has a control unit with the same values of exact_match_cols, "
+                        "so the effect cannot be estimated"
+                    )
+                att /= total_treated_matched
 
                 if target_units == "att":
                     est = att
                 elif target_units == "ate":
-                    est = att * numtreatedunits
+                    est = att * total_treated_matched
 
         if fit_atc:
             # estimate ATC on control units by summing over difference between matched neighbors.
@@ -305,13 +310,13 @@ class DistanceMatchingEstimator(CausalEstimator):
             if self.exact_match_cols is None:
                 groups = [(treated_all, control_all)]
             else:
-                groups = [
+                groups = (
                     (
                         group.loc[group[self._target_estimand.treatment_variable[0]] == 1],
                         group.loc[group[self._target_estimand.treatment_variable[0]] == 0],
                     )
                     for _, group in updated_df.groupby(self.exact_match_cols)
-                ]
+                )
 
             atc = 0
             total_control_matched = 0
@@ -336,14 +341,20 @@ class DistanceMatchingEstimator(CausalEstimator):
                     self.matched_indices_atc[group_control_index[i]] = matched_treated.index.tolist()
                 total_control_matched += group_control.shape[0]
 
-            if total_control_matched > 0:
-                atc /= total_control_matched
+            if total_control_matched == 0:
+                raise ValueError(
+                    "No control unit has a treated unit with the same values of exact_match_cols, "
+                    "so the effect cannot be estimated"
+                )
+            atc /= total_control_matched
 
             if target_units == "atc":
                 est = atc
             elif target_units == "ate":
-                est += atc * numcontrolunits
-                est /= numtreatedunits + numcontrolunits
+                # Weight ATT and ATC by the number of units that were matched, so units skipped by
+                # exact_match_cols do not change the estimate.
+                est += atc * total_control_matched
+                est /= total_treated_matched + total_control_matched
 
         estimate = CausalEstimate(
             data=data,
