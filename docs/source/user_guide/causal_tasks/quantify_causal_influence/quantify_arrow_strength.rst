@@ -41,7 +41,7 @@ Finally, we can estimate the strength of incoming arrows to a node of interest (
 
 **Interpreting the results:**
 By default, the measurement unit of the scalar values for arrow strengths is variance for a
-continuous real-valued target, and the number of bits for a categorical target (i.e., KL divergence).
+continuous real-valued target, and the number of nats for a categorical target (i.e., KL divergence).
 Above, we observe that the direct influence from :math:`X` to :math:`Y` (~41.32) is stronger (by ~2.7 times)
 than the direct influence from :math:`Z` to :math:`Y` (~14.73). Roughly speaking, "removing" the arrow
 from :math:`X` to :math:`Y` increases the variance of :math:`Y` by ~41.32 units,
@@ -107,5 +107,5 @@ and then estimate the arrow strength:
 These small results here are expected; in our example, the mean value of :math:`Y` remains :math:`0` regardless of whether we remove an incoming arrow.
 As such, the strength of incoming arrows to :math:`Y` with respect to their influence on the mean should be negligible.
 
-In summary, arrow strength can be measured in different units (e.g., mean, variance, bits). Therefore, we advise users
+In summary, arrow strength can be measured in different units (e.g., mean, variance, nats). Therefore, we advise users
 to pick a meaningful unit---based on data and interpretation---to apply this method in practice.

@@ -19,7 +19,7 @@ from dowhy.gcm.causal_models import (
     validate_causal_dag,
     validate_node,
 )
-from dowhy.gcm.divergence import estimate_kl_divergence_of_probabilities
+from dowhy.gcm.divergence import auto_estimate_kl_divergence, estimate_kl_divergence_of_probabilities
 from dowhy.gcm.fitting_sampling import draw_samples
 from dowhy.gcm.ml import ClassificationModel, PredictionModel
 from dowhy.gcm.shapley import ShapleyConfig, estimate_shapley_values
@@ -59,7 +59,8 @@ def arrow_strength(
                            misspecifications in the graph, such as missing interactions between root nodes or
                            confounders.
     :param num_samples_conditional: Sample size to use for estimating the distance between distributions. The more
-                                    more samples, the higher the accuracy.
+                                    more samples, the higher the accuracy. For a categorical target node, at most twice
+                                    as many parent samples are used, chosen at random.
     :param max_num_runs: The maximum number of times to resample and estimate the strength to report the average
                          strength.
     :param tolerance: If the percentage change in the estimated strength between two consecutive runs falls below the
@@ -67,10 +68,16 @@ def arrow_strength(
                       A value of 0.01 would indicate a change of less than 1%. However, in order to minimize the impact
                       of randomness, there must be at least three consecutive runs where the change is below the
                       threshold.
+                      For a categorical target node with several parents, a parent with more than
+                      min(max_num_runs, 1 / tolerance) different values (but at least 20) is represented by that many
+                      samples instead, one drawn at random from each of that many equal parts of its sorted values.
     :param n_jobs: The number of jobs to run in parallel. Set it to -1 to use all processors.
     :param difference_estimation_func: Optional: How to measure the distance between two distributions. By default,
                                        the difference of the variance is estimated for a continuous target node
                                        and the KL divergence for a categorical target node.
+                                       For a categorical target node, the function gets the class probabilities of
+                                       one parent sample before and after removing the edge as two arrays of shape
+                                       (1, number of classes). The results are averaged over the parent samples.
     :return: Causal strength of each edge.
     """
     if target_node not in causal_model.graph.nodes:
@@ -124,8 +131,10 @@ def arrow_strength_of_model(
 
     if isinstance(conditional_stochastic_model, ProbabilityEstimatorModel):
         samples_creation_method = conditional_stochastic_model.estimate_probabilities
+        estimate_strength_func = _estimate_direct_strength_categorical
     else:
         samples_creation_method = conditional_stochastic_model.draw_samples
+        estimate_strength_func = _estimate_direct_strength
 
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore")
@@ -133,7 +142,7 @@ def arrow_strength_of_model(
         def parallel_job(subset: List[int], parallel_random_seed: int):
             set_random_seed(parallel_random_seed)
 
-            return _estimate_direct_strength(
+            return estimate_strength_func(
                 samples_creation_method,
                 input_samples,
                 subset,
@@ -211,6 +220,59 @@ def _estimate_direct_strength(
                 converged_run = 0
 
     return average_difference_result
+
+
+def _estimate_direct_strength_categorical(
+    estimate_probabilities_func: Callable[[np.ndarray], np.ndarray],
+    distribution_samples: np.ndarray,
+    parents_subset: List[int],
+    difference_estimation_func: Callable[[np.ndarray, np.ndarray], Union[np.ndarray, float]],
+    num_samples_conditional: int,
+    max_num_runs: int,
+    tolerance: float,
+) -> float:
+    if len(parents_subset) == 0:
+        return 0
+
+    # The limit keeps the runtime independent of the size of the data.
+    num_samples = min(2 * num_samples_conditional, distribution_samples.shape[0])
+    samples = distribution_samples[np.random.choice(distribution_samples.shape[0], num_samples, replace=False)]
+    probabilities = estimate_probabilities_func(samples).astype(float)
+
+    # Removing the edges replaces the class probabilities with their average over the values of the removed parents.
+    if len(parents_subset) == samples.shape[1]:
+        removed_arr_probabilities = np.tile(np.mean(probabilities, axis=0), (num_samples, 1))
+    else:
+        # Unlike the values themselves, their ranks can also be sorted if a parent has numbers and text.
+        ranks = np.column_stack([pd.factorize(column, sort=True)[0] for column in samples[:, parents_subset].T])
+        _, value_indices, counts = np.unique(ranks, axis=0, return_index=True, return_counts=True)
+
+        # If there are too many different values, one random sample from each of num_values equal parts of the sorted
+        # samples is used. Evenly spaced samples could always hit the same place of a repeating pattern. At least 20
+        # parts, so that a large tolerance does not skip frequent values.
+        num_values = round(max(20, min(max_num_runs, 1 / max(tolerance, 1 / num_samples))))
+        if len(value_indices) > num_values:
+            positions = ((np.arange(num_values) + np.random.random(num_values)) * num_samples / num_values).astype(int)
+            value_indices, counts = np.unique(np.repeat(value_indices, counts)[positions], return_counts=True)
+
+        removed_arr_probabilities = np.zeros_like(probabilities)
+        randomized_samples = samples.copy()
+        for index, count in zip(value_indices, counts):
+            randomized_samples[:, parents_subset] = samples[index, parents_subset]
+            removed_arr_probabilities += count / np.sum(counts) * estimate_probabilities_func(randomized_samples)
+
+        # Count the original parents of a sample at least like one of the used samples. Otherwise, the strength is far too
+        # large if rare values are skipped.
+        removed_arr_probabilities = np.maximum(removed_arr_probabilities, probabilities / np.sum(counts))
+
+    if difference_estimation_func in (estimate_kl_divergence_of_probabilities, auto_estimate_kl_divergence):
+        return difference_estimation_func(probabilities, removed_arr_probabilities)
+
+    # Unlike these two, other functions might not compare row by row. Therefore, they get one pair of distributions per
+    # call.
+    pairs, counts = np.unique(np.stack([probabilities, removed_arr_probabilities], axis=1), axis=0, return_counts=True)
+    differences = [difference_estimation_func(old, new) for old, new in zip(pairs[:, :1], pairs[:, 1:])]
+    return np.average(differences, axis=0, weights=counts)
 
 
 def intrinsic_causal_influence(
