@@ -173,9 +173,11 @@ class InstrumentalVariableEstimator(CausalEstimator):
             ivmodel = IV2SLS(est_outcome, add_constant(est_treatment), add_constant(self._estimating_instruments))
             reg_results = ivmodel.fit()
             self.logger.debug(reg_results.summary())
-            # Sum the treatment coefficients only, so that the intercept is excluded
-            # (the effect is the same for any treatment value, assuming treatment goes from 0 to 1)
-            iv_est = sum(reg_results.params[t] for t in self._target_estimand.treatment_variable)
+            # Keep the treatment coefficients only, so that the intercept is excluded
+            iv_est = reg_results.params[self._target_estimand.treatment_variable]
+        # iv_est is the effect of a one-unit change in each treatment
+        treatment_change = np.asarray(treatment_value, dtype=float) - np.asarray(control_value, dtype=float)
+        iv_est = np.sum(iv_est * treatment_change)
         estimate = CausalEstimate(
             data=data,
             treatment_name=self._target_estimand.treatment_variable,
