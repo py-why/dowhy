@@ -1,6 +1,7 @@
+import networkx as nx
 import numpy as np
 
-from dowhy.datasets import linear_dataset, sales_dataset
+from dowhy.datasets import linear_dataset, linear_dataset_from_graph, sales_dataset
 from dowhy.graph import build_graph_from_str
 
 
@@ -60,3 +61,27 @@ def test_linear_dataset_dot_graph_includes_common_cause_to_frontdoor_edges():
     assert dot_graph.has_edge("W0", "FD0")
     assert dot_graph.has_edge("W1", "FD0")
     assert set(dot_graph.edges()) == set(gml_graph.edges())
+
+
+def test_linear_dataset_from_graph_with_treatment_without_parents():
+    """The empirical ATE must also be computed when the treatment is a source node of the graph."""
+    np.random.seed(0)
+
+    # A binary outcome forces the empirical (intervention-based) ATE computation.
+    graph = nx.DiGraph([("T", "Y"), ("W", "Y")])
+    data = linear_dataset_from_graph(
+        graph, treatments=["T"], outcome="Y", treatments_are_binary=True, outcome_is_binary=True, num_samples=500
+    )
+    assert set(data["df"].columns) == {"T", "W", "Y"}
+    assert -1 <= data["ate"] <= 1
+
+    # With a continuous outcome and a discrete confounder, the empirical ATE estimates the T -> Y edge weight.
+    graph = nx.DiGraph([("T", "Y"), ("W", "Y")])
+    data = linear_dataset_from_graph(
+        graph,
+        treatments=["T"],
+        outcome="Y",
+        variable_type_dict={"T": "binary", "W": "discrete", "Y": "continuous"},
+        num_samples=5000,
+    )
+    assert np.isclose(data["ate"], graph["T"]["Y"]["weight"], atol=0.2)
