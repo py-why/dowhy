@@ -117,6 +117,26 @@ class TestCausalGraph(object):
         )
         assert res1.edges == res2.edges
 
+    def test_build_graph_with_instrument_treatment_pairs(self):
+        """Each (instrument, treatment) pair only adds the edge to that treatment."""
+        instruments = [("Z0", "v0"), ("Z1", "v1")]
+        data = pd.DataFrame(0, index=range(5), columns=["Z0", "Z1", "W0", "v0", "v1", "y"])
+        model_graph = CausalModel(
+            data=data,
+            treatment=["v0", "v1"],
+            outcome="y",
+            common_causes=["W0"],
+            instruments=instruments,
+        )._graph._graph
+        graph = build_graph(
+            action_nodes=["v0", "v1"],
+            outcome_nodes=["y"],
+            common_cause_nodes=["W0"],
+            instrument_nodes=instruments,
+        )
+        for result in (model_graph, graph):
+            assert set(result.out_edges(["Z0", "Z1"])) == {("Z0", "v0"), ("Z1", "v1")}
+
     def test_build_graph_from_str(self):
         build_graph_from_str(self.daggity_file)
         build_graph_from_str(self.graph_str)
