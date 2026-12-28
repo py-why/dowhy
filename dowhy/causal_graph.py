@@ -118,7 +118,7 @@ class CausalGraph:
                     self._graph.add_node(instrument, observed="yes")
                     self._graph.add_edge(instrument, treatment)
             else:
-                for instrument, treatment in itertools.product(instrument_names):
+                for instrument, treatment in instrument_names:
                     self._graph.add_node(instrument, observed="yes")
                     self._graph.add_edge(instrument, treatment)
 
