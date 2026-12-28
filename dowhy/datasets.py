@@ -700,11 +700,15 @@ def linear_dataset_from_graph(
         # Generating data for nodes which have no incoming edges
         for node in all_nodes:
             # If intervening, set treatment nodes
-            if intervene == True and node in treatments:
-                df[node] = np.ones(num_samples)
-                continue
-            elif intervene == False and node in treatments:
-                df[node] = np.zeros(num_samples)
+            if intervene is not None and node in treatments:
+                df[node] = np.ones(num_samples) if intervene else np.zeros(num_samples)
+                if graph.in_degree(node) == 0:
+                    # A treatment without parents is never visited by the traversal below, so it has to be marked
+                    # as generated here. Otherwise its descendants (including the outcome) are never generated.
+                    successors = list(graph.successors(node))
+                    successors.sort()
+                    currset.extend(successors)
+                    changed[node] = True
                 continue
 
             # Otherwise, only set source nodes
