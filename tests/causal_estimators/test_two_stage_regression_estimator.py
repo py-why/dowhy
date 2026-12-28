@@ -374,3 +374,21 @@ class TestTwoStageRegressionMediationNDE:
         assert isinstance(estimator._second_stage_model.family, sm.families.Binomial)
         assert isinstance(estimator._second_stage_model_nde.family, sm.families.Binomial)
         assert second_stage._target_estimand.identifier_method != "backdoor"
+
+    @pytest.mark.parametrize(
+        "estimand_type, effect_per_unit",
+        [(EstimandType.NONPARAMETRIC_NIE, 0.4), (EstimandType.NONPARAMETRIC_NDE, 0.3)],
+    )
+    @pytest.mark.parametrize("control_value, treatment_value", [(0, 10), (1, 0)])
+    def test_effect_scales_with_treatment_change(self, estimand_type, effect_per_unit, control_value, treatment_value):
+        df = _make_mediation_data()
+        model = CausalModel(data=df, treatment="X", outcome="Y", graph=_MEDIATION_GML)
+        estimand = model.identify_effect(estimand_type=estimand_type, proceed_when_unidentifiable=True)
+        estimate = model.estimate_effect(
+            identified_estimand=estimand,
+            method_name="mediation.two_stage_regression",
+            control_value=control_value,
+            treatment_value=treatment_value,
+        )
+        change = treatment_value - control_value
+        assert estimate.value / change == pytest.approx(effect_per_unit, abs=0.1)

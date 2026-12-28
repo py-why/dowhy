@@ -279,11 +279,12 @@ class TwoStageRegressionEstimator(CausalEstimator):
             target_units=target_units,
         )
 
-        # Second Stage
+        # Second Stage: effect of a one-unit change in the mediator. The first stage
+        # already accounts for the size of the treatment change.
         second_stage_estimate = self._second_stage_model.estimate_effect(
             data,
-            control_value=control_value,
-            treatment_value=treatment_value,
+            control_value=0,
+            treatment_value=1,
             target_units=target_units,
         )
         # Combining the two estimates
