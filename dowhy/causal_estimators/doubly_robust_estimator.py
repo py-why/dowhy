@@ -107,6 +107,29 @@ class DoublyRobustEstimator(CausalEstimator):
         self.min_ps_score = min_ps_score
         self.max_ps_score = max_ps_score
 
+    def get_new_estimator_object(
+        self,
+        identified_estimand,
+        test_significance=False,
+        evaluate_effect_strength=False,
+        confidence_intervals=None,
+    ):
+        """Create a new estimator of the same type for the given estimand.
+
+        The regression and propensity score models hold their own reference to the estimand, so it is
+        replaced there as well. Refuters rely on this when they change the treatment, the outcome or the
+        adjustment set.
+        """
+        new_estimator = super().get_new_estimator_object(
+            identified_estimand,
+            test_significance=test_significance,
+            evaluate_effect_strength=evaluate_effect_strength,
+            confidence_intervals=confidence_intervals,
+        )
+        new_estimator.regression_model._set_identified_estimand(identified_estimand)
+        new_estimator.propensity_score_model._set_identified_estimand(identified_estimand)
+        return new_estimator
+
     def fit(
         self,
         data: pd.DataFrame,
