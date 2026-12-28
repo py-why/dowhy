@@ -216,3 +216,28 @@ def test_placebo_refuter_does_not_reuse_stale_propensity_scores():
         f"Placebo new_effect ({result.new_effect:.4f}) is too large; "
         f"the refuter may be reusing stale propensity scores from the original estimation."
     )
+
+
+@mark.parametrize("placebo_type", ["permute", "Random Data"])
+def test_placebo_refuter_doubly_robust_is_close_to_zero(placebo_type):
+    """The regression and propensity score models must be fitted for the placebo, not for the real treatment."""
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=2000)
+    t = rng.binomial(1, expit(x))
+    y = t + 2 * x + rng.normal(size=2000)
+    data = pd.DataFrame({"x": x, "t": t, "y": y})
+
+    model = CausalModel(data=data, treatment="t", outcome="y", common_causes=["x"])
+    estimand = model.identify_effect(proceed_when_unidentifiable=True)
+    estimate = model.estimate_effect(estimand, method_name="backdoor.doubly_robust")
+    assert abs(estimate.value - 1) < 0.2
+
+    np.random.seed(0)
+    result = model.refute_estimate(
+        estimand,
+        estimate,
+        method_name="placebo_treatment_refuter",
+        placebo_type=placebo_type,
+        num_simulations=20,
+    )
+    assert abs(result.new_effect) < 0.1
