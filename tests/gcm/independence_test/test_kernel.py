@@ -3,8 +3,10 @@ import random
 import numpy as np
 import pytest
 from flaky import flaky
+from scipy.spatial.distance import pdist, squareform
 
 from dowhy.gcm.independence_test import approx_kernel_based, kernel_based
+from dowhy.gcm.independence_test.kernel_operation import apply_rbf_kernel, apply_rbf_kernel_with_adaptive_precision
 
 
 @flaky(max_runs=5)
@@ -376,3 +378,32 @@ def _preserve_random_generator_state():
     yield
     np.random.set_state(numpy_state)
     random.setstate(random_state)
+
+
+@pytest.mark.parametrize("scale", [1e-3, 1, 1e3])
+def test_given_rescaled_data_when_apply_rbf_kernels_then_kernels_do_not_change(scale):
+    x = np.random.default_rng(0).normal(size=(50, 2))
+
+    # Independent reference: RBF kernel with the median distance as length scale.
+    distances = pdist(x)
+    expected = squareform(np.exp(-((distances / np.median(distances)) ** 2))) + np.eye(50)
+    np.testing.assert_allclose(apply_rbf_kernel(x * scale), expected)
+    np.testing.assert_allclose(
+        apply_rbf_kernel_with_adaptive_precision(x * scale), apply_rbf_kernel_with_adaptive_precision(x)
+    )
+
+
+@pytest.mark.parametrize("scale", [1e-3, 1e3])
+def test_given_rescaled_data_when_perform_approx_kernel_based_test_then_p_value_does_not_change(
+    scale, _preserve_random_generator_state
+):
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(200, 1))
+    y = np.cos(2 * x) + rng.normal(scale=3, size=(200, 1))
+
+    p_values = []
+    for factor in [1, scale]:
+        np.random.seed(0)
+        random.seed(0)
+        p_values.append(approx_kernel_based(x * factor, y * factor, bootstrap_num_runs=1))
+    assert p_values[1] == pytest.approx(p_values[0], rel=1e-3)
