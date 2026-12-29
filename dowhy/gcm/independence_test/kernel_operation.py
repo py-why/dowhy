@@ -106,4 +106,5 @@ def _median_based_precision(distances: np.ndarray) -> float:
     tmp = tmp - np.tril(tmp, -1)
     tmp = tmp.reshape(-1, 1)
 
-    return 1 / np.median(tmp[tmp > 0])
+    # The precision is multiplied with squared distances.
+    return 1 / np.median(tmp[tmp > 0]) ** 2
