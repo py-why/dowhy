@@ -829,20 +829,16 @@ def preprocess_data_by_treatment(
         return groups
     # We use string arguments to account for both 32 and 64 bit varaibles
     elif "float" in variable_type.name or "int" in variable_type.name:
-        # action for continuous variables
-        data = data
-        std_dev = data[treatment_variable_name].std()
-        num_bins = (data.max() - data.min()) / (bucket_size_scale_factor * std_dev)
-        data["bins"] = pd.cut(data[treatment_variable_name], num_bins)
-        groups = data.groupby("bins")
-        data.drop("bins", axis=1, inplace=True)
-        return groups
+        # Action for continuous variables: split the range of the treatment into equal-width buckets
+        treatment = data[treatment_variable_name]
+        num_bins = (treatment.max() - treatment.min()) / (bucket_size_scale_factor * treatment.std())
+        bins = pd.cut(treatment, max(1, round(num_bins)))
+        # observed=True leaves out the buckets that contain no data
+        return data.groupby(bins, observed=True)
 
-    elif "categorical" in variable_type.name:
+    elif isinstance(variable_type, pd.CategoricalDtype):
         # Action for categorical variables
-        groups = data.groupby(treatment_variable_name)
-        groups = data.groupby("bins")
-        return groups
+        return data.groupby(treatment_variable_name, observed=True)
     else:
         raise ValueError("Passed {}. Expected bool, float, int or categorical.".format(variable_type.name))
 
