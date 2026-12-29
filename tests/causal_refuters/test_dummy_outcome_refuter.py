@@ -1,4 +1,8 @@
+import numpy as np
+import pandas as pd
 from pytest import mark
+
+from dowhy import CausalModel
 
 from .base import SimpleRefuter
 
@@ -362,3 +366,33 @@ def test_dummy_outcome_refuter_is_reproducible_with_random_state():
 
 def test_dummy_outcome_refuter_differs_across_random_states():
     assert _run_dummy_outcome_refuter(random_state=123) != _run_dummy_outcome_refuter(random_state=456)
+
+
+@mark.parametrize("treatment_type", ["float", "int", "category"])
+def test_dummy_outcome_refuter_estimator_with_treatment_groups(treatment_type):
+    rng = np.random.default_rng(0)
+    num_samples = 500
+    w = rng.normal(size=num_samples)
+    if treatment_type == "float":
+        # The gap between 3 and 20 leaves some treatment buckets empty
+        v = np.append(rng.uniform(-3, 3, size=num_samples - 50), rng.uniform(20, 21, size=50))
+    else:
+        v = rng.integers(0, 3, size=num_samples)
+    y = 2 * v + w + rng.normal(size=num_samples)
+    data = pd.DataFrame({"W": w, "v": pd.Series(v).astype(treatment_type), "y": y})
+    model = CausalModel(data=data, treatment="v", outcome="y", common_causes=["W"])
+    estimand = model.identify_effect(proceed_when_unidentifiable=True)
+    estimate = model.estimate_effect(estimand, method_name="backdoor.linear_regression")
+
+    refutations = model.refute_estimate(
+        estimand,
+        estimate,
+        method_name="dummy_outcome_refuter",
+        num_simulations=2,
+        transformation_list=[("linear_regression", {})],
+    )
+
+    # One refutation per group of the treatment, each with a true effect of 0
+    assert len(refutations) > 1
+    for refutation in refutations:
+        assert abs(refutation.new_effect) < 0.1
