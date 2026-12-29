@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -292,3 +294,33 @@ class TestDistanceMatchingEstimator:
             target_units="ate",
         )
         assert np.isfinite(estimate.value), "Estimate should be finite"
+
+    def test_bootstrap_uses_exact_match_cols(self):
+        """The bootstrap standard error, confidence interval and p-value must come from the fitted estimator."""
+        rng = np.random.default_rng(0)
+        n = 200
+        w_cat = rng.integers(0, 2, n)
+        v0 = rng.binomial(1, np.where(w_cat == 1, 0.75, 0.25))
+        # Without noise, matching within W_cat gives exactly 10 on every resample. W has a much larger scale than
+        # W_cat, so matching on the distance alone pairs units with different W_cat.
+        data = pd.DataFrame({"W": 100 * rng.normal(size=n), "W_cat": w_cat, "v0": v0, "y": 10.0 * v0 + 100.0 * w_cat})
+        model = CausalModel(data=data, treatment="v0", outcome="y", common_causes=["W", "W_cat"])
+        estimate = model.estimate_effect(
+            model.identify_effect(proceed_when_unidentifiable=True),
+            method_name="backdoor.distance_matching",
+            target_units="att",
+            method_params={
+                "init_params": {"num_simulations": 10, "num_null_simulations": 10, "random_state": 0},
+                "fit_params": {"exact_match_cols": ["W_cat"]},
+            },
+        )
+
+        assert estimate.value == pytest.approx(10)
+        assert estimate.get_standard_error() == pytest.approx(0, abs=1e-8)
+        assert estimate.get_confidence_intervals() == pytest.approx((10, 10))
+
+        with patch.object(
+            DistanceMatchingEstimator, "fit", autospec=True, side_effect=DistanceMatchingEstimator.fit
+        ) as fit:
+            estimate.test_stat_significance()
+        assert [call.kwargs["exact_match_cols"] for call in fit.call_args_list] == [["W_cat"]] * 10
