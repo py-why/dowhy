@@ -7,11 +7,13 @@ import pytest
 from flaky import flaky
 from pytest import mark
 from sklearn import linear_model
+from sklearn.dummy import DummyClassifier
 
 import dowhy
 import dowhy.datasets
 from dowhy import CausalModel
 from dowhy.causal_graph import CausalGraph
+from dowhy.causal_refuters.random_common_cause import refute_random_common_cause
 from dowhy.gcm import ProbabilisticCausalModel, StructuralCausalModel
 from dowhy.utils.graph_operations import daggity_to_dot
 
@@ -972,6 +974,73 @@ class TestCausalModel(object):
         )
         assert repr(refutation) == str(refutation)
         assert "Estimated effect" in repr(refutation)
+
+
+class TestPropensityScoresOfEarlierEstimates(object):
+    """Propensity score estimators store their scores in the data. Later estimates and refuters must not reuse them."""
+
+    WEIGHTING = "backdoor.propensity_score_weighting"
+
+    @staticmethod
+    def _get_data():
+        rng = np.random.default_rng(0)
+        w0, w1 = rng.normal(size=(2, 1000))
+        t = rng.binomial(1, 1 / (1 + np.exp(-w0)))
+        return pd.DataFrame({"w0": w0, "w1": w1, "t": t, "y": 2 * t + 3 * w0 + w1 + rng.normal(size=1000)})
+
+    @staticmethod
+    def _get_model(data):
+        model = CausalModel(data, treatment="t", outcome="y", common_causes=["w0", "w1"])
+        return model, model.identify_effect(proceed_when_unidentifiable=True)
+
+    @mark.parametrize("method", ["weighting", "matching", "stratification"])
+    def test_random_common_cause_refuter_computes_new_scores(self, method):
+        model, estimand = self._get_model(self._get_data())
+        estimate = model.estimate_effect(estimand, method_name=f"backdoor.propensity_score_{method}")
+
+        refutation = model.refute_estimate(
+            estimand, estimate, method_name="random_common_cause", num_simulations=5, random_state=1
+        )
+
+        expected = refute_random_common_cause(
+            self._get_data(), estimand, estimate, num_simulations=5, random_state=1
+        )  # On data that never had any scores
+        assert refutation.new_effect == pytest.approx(expected.new_effect)
+        assert refutation.new_effect != pytest.approx(estimate.value)
+
+    @mark.parametrize(
+        ["method_name", "method_params"],
+        [
+            (WEIGHTING, {"propensity_score_model": DummyClassifier(strategy="prior")}),
+            ("backdoor.propensity_score_matching", {}),
+            ("backdoor.doubly_robust", {}),
+        ],
+    )
+    def test_second_estimate_is_the_same_as_on_new_data(self, method_name, method_params):
+        model, estimand = self._get_model(self._get_data())
+        model.estimate_effect(estimand, method_name=self.WEIGHTING, method_params={"max_ps_score": 0.6})
+        second = model.estimate_effect(estimand, method_name=method_name, method_params=method_params)
+
+        model, estimand = self._get_model(self._get_data())
+        expected = model.estimate_effect(estimand, method_name=method_name, method_params=method_params)
+        assert second.value == pytest.approx(expected.value)
+
+    @mark.parametrize("estimate_first", [False, True])
+    def test_scores_provided_by_the_user_are_kept(self, estimate_first):
+        data = self._get_data()
+        model, estimand = self._get_model(data)
+        if estimate_first:
+            model.estimate_effect(estimand, method_name=self.WEIGHTING)
+        data["propensity_score"] = 0.5  # Makes the estimate a plain difference in means
+
+        estimates = [model.estimate_effect(estimand, method_name=self.WEIGHTING) for _ in range(2)]
+        refutation = model.refute_estimate(
+            estimand, estimates[1], method_name="random_common_cause", num_simulations=2, random_state=1
+        )
+
+        means = data.groupby("t")["y"].mean()
+        for value in (estimates[0].value, estimates[1].value, refutation.new_effect):
+            assert value == pytest.approx(means[1] - means[0])
 
 
 if __name__ == "__main__":

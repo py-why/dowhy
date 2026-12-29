@@ -8,6 +8,8 @@ from itertools import combinations
 import dowhy.causal_estimators as causal_estimators
 import dowhy.causal_refuters as causal_refuters
 from dowhy.causal_estimator import CausalEstimate, estimate_effect
+from dowhy.causal_estimators.doubly_robust_estimator import DoublyRobustEstimator
+from dowhy.causal_estimators.propensity_score_estimator import PropensityScoreEstimator
 from dowhy.causal_graph import CausalGraph
 from dowhy.causal_identifier import AutoIdentifier, BackdoorAdjustment, IDIdentifier
 from dowhy.causal_identifier.identify_effect import EstimandType
@@ -66,6 +68,7 @@ class CausalModel:
         self._missing_nodes_as_confounders = missing_nodes_as_confounders
         self.logger = logging.getLogger(__name__)
         self._estimator_cache = {}
+        self._estimated_propensity_scores = {}  # Score columns that estimators added to the data
 
         _warn_if_treatment_or_outcome_not_in_data(
             treatment_names=self._treatment,
@@ -394,19 +397,39 @@ class CausalModel:
 
                 self._estimator_cache[method_name] = causal_estimator
 
-        return estimate_effect(
-            self._data,
-            self._treatment,
-            self._outcome,
-            identifier_name,
-            causal_estimator,
-            control_value,
-            treatment_value,
-            target_units,
-            effect_modifiers,
-            fit_estimator,
-            method_params,
-        )
+        # Propensity score estimators use scores that are already in the data instead of fitting a model. This is meant
+        # for scores provided by the user, not for the ones that an earlier estimate left there.
+        if isinstance(causal_estimator, (PropensityScoreEstimator, DoublyRobustEstimator)):
+            for column in self._get_estimated_score_columns():
+                del self._data[column]
+        columns_before = set(self._data.columns)
+
+        try:
+            return estimate_effect(
+                self._data,
+                self._treatment,
+                self._outcome,
+                identifier_name,
+                causal_estimator,
+                control_value,
+                treatment_value,
+                target_units,
+                effect_modifiers,
+                fit_estimator,
+                method_params,
+            )
+        finally:
+            score_column = getattr(causal_estimator, "propensity_score_column", None)
+            if score_column in self._data and score_column not in columns_before:
+                self._estimated_propensity_scores[score_column] = self._data[score_column].copy()
+
+    def _get_estimated_score_columns(self):
+        """Return the columns with propensity scores of an earlier estimate, except those the user has since replaced."""
+        return [
+            column
+            for column, scores in self._estimated_propensity_scores.items()
+            if column in self._data and self._data[column].equals(scores)
+        ]
 
     def do(self, x, identified_estimand, method_name=None, fit_estimator=True, method_params=None):
         """Do operator for estimating values of the outcome after intervening on treatment.
@@ -507,7 +530,9 @@ class CausalModel:
         else:
             refuter_class = causal_refuters.get_class_object(method_name)
 
-        refuter = refuter_class(self._data, identified_estimand=estimand, estimate=estimate, **kwargs)
+        # Refuters fit the estimator again on changed data, so earlier propensity scores no longer apply
+        data = self._data.drop(columns=self._get_estimated_score_columns())
+        refuter = refuter_class(data, identified_estimand=estimand, estimate=estimate, **kwargs)
         res = refuter.refute_estimate(show_progress_bar)
         return res
 
