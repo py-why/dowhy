@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from flaky import flaky
 from pytest import approx
 from scipy.stats import entropy
@@ -41,6 +42,16 @@ def test_given_gaussian_data_when_estimating_entropy_using_kmeans_then_it_should
 
     assert estimate_entropy_kmeans(X) == approx(1.4, abs=0.2)
     assert estimate_entropy_kmeans(Y) == approx(2.5, abs=0.2)
+
+
+@flaky(max_runs=3)
+@pytest.mark.parametrize("num_dimensions", [2, 3])
+def test_given_multivariate_data_when_estimating_entropy_using_kmeans_then_it_should_return_correct_entropy_values(
+    num_dimensions,
+):
+    X = np.random.normal(0, 1, (10000, num_dimensions))
+
+    assert estimate_entropy_kmeans(X) == approx(num_dimensions * 0.5 * np.log(2 * np.pi * np.e), abs=0.1)
 
 
 def test_given_gaussian_data_when_estimating_gaussian_entropy_then_it_should_return_correct_entropy_values():
