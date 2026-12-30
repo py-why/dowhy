@@ -6,6 +6,7 @@ import pandas as pd
 
 from dowhy.causal_estimator import CausalEstimate, CausalEstimator
 from dowhy.causal_estimators.linear_regression_estimator import LinearRegressionEstimator
+from dowhy.causal_estimators.regression_estimator import RegressionEstimator
 from dowhy.causal_identifier import EstimandType, IdentifiedEstimand
 from dowhy.utils.api import parse_state
 
@@ -154,8 +155,20 @@ class TwoStageRegressionEstimator(CausalEstimator):
         if self._target_estimand.estimand_type == EstimandType.NONPARAMETRIC_NDE:
             nde_target_estimand = copy.deepcopy(self._target_estimand)
             nde_target_estimand.identifier_method = "backdoor"
-            nde_target_estimand.backdoor_variables = self._target_estimand.mediation_second_stage_confounders
-            self._second_stage_model_nde = self._second_stage_model.get_new_estimator_object(
+            total_effect_adjustment_set = (nde_target_estimand.backdoor_variables or {}).get("backdoor")
+            if total_effect_adjustment_set is None:
+                raise ValueError(
+                    "The natural direct effect is estimated as the total effect minus the natural indirect effect, "
+                    "but no backdoor set identifies the total effect of the treatment on the outcome."
+                )
+            total_effect_model = self._second_stage_model
+            if len(total_effect_adjustment_set) == 0 and not isinstance(total_effect_model, RegressionEstimator):
+                # Propensity score and matching estimators need at least one confounder.
+                total_effect_model = LinearRegressionEstimator(nde_target_estimand)
+                self.logger.warning(
+                    "No confounders of treatment and outcome. Using linear regression for the total effect."
+                )
+            self._second_stage_model_nde = total_effect_model.get_new_estimator_object(
                 nde_target_estimand,
                 test_significance=self._significance_test,
                 evaluate_effect_strength=self._effect_strength_eval,
