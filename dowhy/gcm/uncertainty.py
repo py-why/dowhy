@@ -50,7 +50,9 @@ def estimate_entropy_kmeans(X: np.ndarray) -> float:
 
     k = int(np.sqrt(X.shape[0]))
 
-    x_neighbourhood = NearestNeighbors(n_neighbors=k + 1).fit(X)
+    # The formula below assumes the maximum norm. For more than one dimension, the Euclidean norm would need the volume of
+    # the unit ball as an additional term.
+    x_neighbourhood = NearestNeighbors(n_neighbors=k + 1, metric="chebyshev").fit(X)
     distances, _ = x_neighbourhood.kneighbors(X, k + 1)
     distances = distances[:, -1]
 
