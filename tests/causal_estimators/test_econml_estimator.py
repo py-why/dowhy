@@ -1,17 +1,20 @@
 import re
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 import pytest
 from sklearn.ensemble import GradientBoostingClassifier, GradientBoostingRegressor
-from sklearn.linear_model import LogisticRegressionCV
+from sklearn.linear_model import LinearRegression, LogisticRegressionCV
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import PolynomialFeatures
 
 import dowhy
 from dowhy import CausalModel, datasets
+from dowhy.causal_estimators.econml import Econml
 
 econml = pytest.importorskip("econml")
+BootstrapInference = pytest.importorskip("econml.inference").BootstrapInference
 
 
 class TestEconMLEstimator:
@@ -495,3 +498,43 @@ class TestEconMLEstimator:
         # The value must be recorded on the DoWhy wrapper, and must not have
         # been forwarded to the third-party estimator's constructor.
         assert estimate.estimator.num_quantiles_to_discretize_cont_cols == 6
+
+    @pytest.mark.parametrize("sample_size_fraction", [1, 0.5])
+    def test_bootstrap_uses_fit_params(self, sample_size_fraction):
+        """The bootstrap must refit with the weights of the resampled rows, and without EconML's own bootstrap."""
+        rng = np.random.default_rng(0)
+        n = 200
+        w = rng.normal(size=n)
+        weighted = rng.integers(0, 2, n)
+        v0 = w + rng.normal(size=n)
+        # Without noise, the effect is exactly 10 on every resample if the rows with another effect have no weight
+        data = pd.DataFrame({"W": w, "v0": v0, "y": np.where(weighted == 1, 10, -10) * v0 + w})
+        model = CausalModel(data=data, treatment="v0", outcome="y", common_causes=["W"])
+        inference = BootstrapInference(n_bootstrap_samples=2)
+        estimate = model.estimate_effect(
+            model.identify_effect(proceed_when_unidentifiable=True),
+            method_name="backdoor.econml.dml.LinearDML",
+            method_params={
+                "num_simulations": 10,
+                "num_null_simulations": 10,
+                "sample_size_fraction": sample_size_fraction,
+                "random_state": 0,
+                "init_params": {"model_y": LinearRegression(), "model_t": LinearRegression(), "random_state": 0},
+                "fit_params": {"sample_weight": weighted, "inference": inference},
+            },
+        )
+        assert estimate.value == pytest.approx(10)
+
+        with patch.object(BootstrapInference, "fit") as inference_fit:
+            assert estimate.get_standard_error() == pytest.approx(0, abs=1e-8)
+            with patch.object(Econml, "fit", autospec=True, side_effect=Econml.fit) as fit:
+                estimate.test_stat_significance()
+        inference_fit.assert_not_called()
+        assert len(fit.call_args_list) == 10
+        for call in fit.call_args_list:
+            np.testing.assert_array_equal(call.kwargs["sample_weight"], weighted)
+
+        # The weights belong to the rows of the fit, so they can't be used for the bootstrap on other data
+        with patch.object(Econml, "fit", autospec=True, side_effect=Econml.fit) as fit:
+            estimate.estimator.estimate_std_error(data.iloc[:100], method="bootstrap")
+        assert all("sample_weight" not in call.kwargs for call in fit.call_args_list)

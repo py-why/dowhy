@@ -22,6 +22,8 @@ _ECONML_X_NONE_HELP_MESSAGE = "\n".join(
         "    )",
     ]
 )
+# Arguments of EconML's fit methods that have one value per row of the data
+_ECONML_PER_ROW_FIT_PARAMS = {"sample_weight", "freq_weight", "sample_var", "groups"}
 
 
 class _EconmlEstimator(Protocol):
@@ -130,6 +132,7 @@ class Econml(CausalEstimator):
         # Save parameters for later refutter fitting
         self._econml_fit_params = kwargs
         self._fit_params = kwargs
+        self._fit_index = data.index
 
         self._observed_common_causes_names = self._target_estimand.get_adjustment_set().copy()
 
@@ -209,6 +212,18 @@ class Econml(CausalEstimator):
             raise
 
         return self
+
+    def _get_refit_params(self, data: pd.DataFrame, rows=None):
+        # Inference only adds EconML's own intervals, and BootstrapInference would refit the model many times per refit
+        params = {name: value for name, value in self._fit_params.items() if name != "inference"}
+        per_row = [name for name in params if name in _ECONML_PER_ROW_FIT_PARAMS and params[name] is not None]
+        if per_row and not data.index.equals(self._fit_index):
+            self.logger.warning(f"The data is not the data of the last fit(), so the bootstrap ignores {per_row}")
+            return {name: value for name, value in params.items() if name not in per_row}
+        if rows is not None:
+            for name in per_row:
+                params[name] = np.asarray(params[name])[rows]
+        return params
 
     def _get_econml_class_object(self, module_method_name, *args, **kwargs):
         # from https://www.bnmetrics.com/blog/factory-pattern-in-python3-simple-version

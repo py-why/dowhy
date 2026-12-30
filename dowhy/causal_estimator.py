@@ -401,6 +401,15 @@ class CausalEstimator:
     def construct_symbolic_estimator(self, estimand):
         raise NotImplementedError("Symbolic estimator string is not implemented for {0}.".format(self.__class__))
 
+    def _get_refit_params(self, data: pd.DataFrame, rows=None):
+        """Get the estimator-specific arguments of the last fit(), to refit the same estimator in the bootstrap methods.
+
+        :param data: The data that the bootstrap method works on.
+        :param rows: Positions of the resampled rows in data. If None, all rows are used in their order.
+        :returns: Dictionary of keyword arguments for fit().
+        """
+        return getattr(self, "_fit_params", {})
+
     def _generate_bootstrap_estimates(self, data: pd.DataFrame, num_bootstrap_simulations, sample_size_fraction):
         """Helper function to generate causal estimates over bootstrapped samples.
 
@@ -424,7 +433,8 @@ class CausalEstimator:
 
         # Perform the set number of simulations
         for index in range(num_bootstrap_simulations):
-            new_data = resample(data, n_samples=sample_size, random_state=random_state)
+            rows = resample(np.arange(len(data)), n_samples=sample_size, random_state=random_state)
+            new_data = data.iloc[rows]
             new_estimator = self.get_new_estimator_object(
                 self._target_estimand,
                 # names of treatment and outcome
@@ -435,6 +445,7 @@ class CausalEstimator:
             new_estimator.fit(
                 new_data,
                 effect_modifier_names=self._effect_modifier_names,
+                **self._get_refit_params(data, rows),
             )
             new_effect = new_estimator.estimate_effect(
                 new_data,
@@ -646,6 +657,7 @@ class CausalEstimator:
                 new_estimator.fit(
                     data=new_data,
                     effect_modifier_names=self._effect_modifier_names,
+                    **self._get_refit_params(data),
                 )
 
                 new_effect = new_estimator.estimate_effect(
