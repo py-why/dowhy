@@ -5,6 +5,7 @@ from pytest import mark
 
 import dowhy.datasets
 from dowhy import CausalModel
+from dowhy.causal_estimators.propensity_score_weighting_estimator import PropensityScoreWeightingEstimator
 from dowhy.causal_estimators.two_stage_regression_estimator import TwoStageRegressionEstimator
 from dowhy.causal_identifier import EstimandType
 
@@ -226,6 +227,21 @@ graph [
 """.replace("\n", " ")
 
 
+_CONFOUNDED_MEDIATION_DOT = "digraph { W->X; W->Y; X->M; M->Y; X->Y; }"
+
+
+def _make_confounded_mediation_data(treatment_is_binary=False, n=10000, seed=42):
+    """Same effects as in _make_mediation_data, but W confounds X and Y."""
+    rng = np.random.default_rng(seed)
+    W = rng.normal(size=n)
+    X = W + rng.normal(size=n)
+    if treatment_is_binary:
+        X = (X > 0).astype(int)
+    M = 0.5 * X + rng.normal(size=n)
+    Y = 0.8 * M + 0.3 * X + W + rng.normal(size=n)
+    return pd.DataFrame({"W": W, "X": X, "M": M, "Y": Y})
+
+
 class TestTwoStageRegressionMediationNIE:
     """Tests for NIE (Natural Indirect Effect) estimation via mediation."""
 
@@ -337,14 +353,10 @@ class TestTwoStageRegressionMediationNDE:
         assert nde + nie == pytest.approx(ate_lr, abs=0.1)
 
     def test_nde_estimand_uses_correct_backdoor_variables(self):
-        """_second_stage_model_nde must use mediation_second_stage_confounders.
-
-        After the bug fix, identifier_method must be 'backdoor' and
-        backdoor_variables must equal mediation_second_stage_confounders on the
-        NDE second-stage model, not the raw target_estimand backdoor_variables.
-        """
-        df = _make_mediation_data()
-        model = CausalModel(data=df, treatment="X", outcome="Y", graph=_MEDIATION_GML)
+        """_second_stage_model_nde estimates the total effect, so it must adjust for the backdoor set of treatment and
+        outcome, not for the confounders of mediator and outcome."""
+        df = _make_confounded_mediation_data()
+        model = CausalModel(data=df, treatment="X", outcome="Y", graph=_CONFOUNDED_MEDIATION_DOT)
         estimand = model.identify_effect(
             estimand_type=EstimandType.NONPARAMETRIC_NDE,
             proceed_when_unidentifiable=True,
@@ -352,7 +364,52 @@ class TestTwoStageRegressionMediationNDE:
         estimator = TwoStageRegressionEstimator(identified_estimand=estimand)
         nde_estimand = estimator._second_stage_model_nde._target_estimand
         assert nde_estimand.identifier_method == "backdoor"
-        assert nde_estimand.backdoor_variables == estimand.mediation_second_stage_confounders
+        assert nde_estimand.get_backdoor_variables() == ["W"]
+        assert estimator._second_stage_model._target_estimand.get_backdoor_variables() == ["X"]
+
+    @mark.parametrize("treatment_is_binary", [False, True])
+    @mark.parametrize(["estimand_type", "expected"], [("nonparametric-nde", 0.3), ("nonparametric-nie", 0.4)])
+    def test_mediation_effects_with_confounded_treatment_and_outcome(
+        self, estimand_type, expected, treatment_is_binary
+    ):
+        df = _make_confounded_mediation_data(treatment_is_binary)
+        model = CausalModel(data=df, treatment="X", outcome="Y", graph=_CONFOUNDED_MEDIATION_DOT)
+        estimand = model.identify_effect(estimand_type=estimand_type, proceed_when_unidentifiable=True)
+        estimate = model.estimate_effect(
+            identified_estimand=estimand,
+            method_name="mediation.two_stage_regression",
+        )
+        assert estimate.value == pytest.approx(expected, abs=0.1)
+
+    def test_nde_raises_when_total_effect_is_not_identified(self):
+        df = _make_confounded_mediation_data().drop(columns="W")
+        model = CausalModel(data=df, treatment="X", outcome="Y", graph=_CONFOUNDED_MEDIATION_DOT)
+        estimand = model.identify_effect(
+            estimand_type=EstimandType.NONPARAMETRIC_NDE,
+            proceed_when_unidentifiable=True,
+        )
+        with pytest.raises(ValueError, match="no backdoor set identifies the total effect"):
+            model.estimate_effect(identified_estimand=estimand, method_name="mediation.two_stage_regression")
+
+    def test_nde_with_propensity_score_second_stage_and_no_confounders(self):
+        """Propensity score estimators cannot fit the total effect if there is no confounder to adjust for."""
+        rng = np.random.default_rng(0)
+        n = 20000
+        X = rng.integers(0, 2, size=n)
+        M = (rng.random(n) < 0.2 + 0.5 * X).astype(int)
+        Y = 0.8 * M + 0.3 * X + rng.normal(size=n)
+        df = pd.DataFrame({"X": X, "M": M, "Y": Y})
+        model = CausalModel(data=df, treatment="X", outcome="Y", graph=_MEDIATION_GML)
+        estimand = model.identify_effect(
+            estimand_type=EstimandType.NONPARAMETRIC_NDE,
+            proceed_when_unidentifiable=True,
+        )
+        estimate = model.estimate_effect(
+            identified_estimand=estimand,
+            method_name="mediation.two_stage_regression",
+            method_params={"second_stage_model": PropensityScoreWeightingEstimator},
+        )
+        assert estimate.value == pytest.approx(0.3, abs=0.1)
 
     def test_nde_with_preinstantiated_second_stage_model_preserves_configuration(self):
         import statsmodels.api as sm
