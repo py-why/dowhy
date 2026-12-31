@@ -183,6 +183,20 @@ class TestCreateGraphFromNetworkxArray(unittest.TestCase):
         self.assertTrue(graph.has_edge("X2", "X3"))
         self.assertEqual(graph["X2"]["X3"]["time_lag"], (2,))
 
+    def test_contemporaneous_link_stored_in_both_directions(self):
+        # Tigramite stores a contemporaneous link twice: "-->" at [i, j, 0] and "<--" at [j, i, 0].
+        array = np.zeros((2, 2, 2), dtype=object)
+        array[0, 1, 0] = "-->"
+        array[1, 0, 0] = "<--"
+        array[0, 1, 1] = "-->"
+
+        # The second variable order visits the "<--" entry first.
+        for link_array, var_names in [(array, ["X1", "X2"]), (array[::-1, ::-1], ["X2", "X1"])]:
+            graph = create_graph_from_networkx_array(link_array, var_names)
+
+            self.assertEqual(list(graph.edges()), [("X1", "X2")])
+            self.assertEqual(sorted(graph["X1"]["X2"]["time_lag"]), [0, 1])
+
     def test_invalid_link_type_oo(self):
         array = np.zeros((2, 2, 1), dtype=object)
         array[0, 1, 0] = "o-o"
