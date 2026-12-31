@@ -90,6 +90,19 @@ def test_given_positional_distribution_argument_then_raises_informative_error():
         create_causal_model_from_equations("X = t(3)")
 
 
+@pytest.mark.parametrize("number", ["1e-3", "1e3", "2.5E-3", "1.e3"])
+def test_given_number_in_scientific_notation_then_exponent_is_not_a_parent(number):
+    # Regression: the exponent used to be parsed as a node name, e.g. "e" in "1e-3" or "e3" in "1e3".
+    causal_model = create_causal_model_from_equations(f"""
+    X = norm(loc=0, scale=1)
+    Y = {number} * X + norm(loc=0, scale=1)
+    """)
+
+    assert set(causal_model.graph.nodes) == {"X", "Y"}
+    predictions = causal_model.causal_mechanism("Y").prediction_model.predict(np.array([[2.0]]))
+    np.testing.assert_allclose(predictions, [[2 * float(number)]])
+
+
 def _generate_data():
     X0 = np.random.normal(0, 0.1, 100)
     X1 = 2 * X0
