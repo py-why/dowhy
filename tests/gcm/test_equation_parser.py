@@ -10,6 +10,7 @@ from dowhy.gcm import (
     EmpiricalDistribution,
     ProbabilisticCausalModel,
     create_causal_model_from_equations,
+    draw_samples,
     fit,
 )
 from dowhy.gcm.causal_mechanisms import ConditionalStochasticModel
@@ -88,6 +89,20 @@ def test_given_positional_distribution_argument_then_raises_informative_error():
     # Regression: positional scipy shape arguments (e.g. t(3)) used to crash with an IndexError inside the arg parser.
     with pytest.raises(ValueError, match="keyword"):
         create_causal_model_from_equations("X = t(3)")
+
+
+def test_given_parent_used_multiple_times_then_can_draw_samples():
+    # Regression: a parent that appears more than once used to be listed twice, which crashed with an IndexError.
+    causal_model = create_causal_model_from_equations("""
+    X = norm(loc=0, scale=1)
+    Y = X * X + 2 * X + norm(loc=0, scale=0.1)
+    """)
+
+    X = np.array([[1.0], [2.0], [-3.0]])
+    predictions = causal_model.causal_mechanism("Y").prediction_model.predict(X)
+
+    np.testing.assert_allclose(predictions, X**2 + 2 * X)
+    assert draw_samples(causal_model, 5).shape == (5, 2)
 
 
 def _generate_data():
