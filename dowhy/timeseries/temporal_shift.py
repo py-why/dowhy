@@ -18,7 +18,16 @@ def add_lagged_edges(graph: nx.DiGraph, start_node: str) -> nx.DiGraph:
     :type start_node: string
     :return: A new graph with added edges based on accumulated time lags and lagged nodes.
     :rtype: networkx.DiGraph
+    :raises ValueError: If a cycle of time-lagged edges (including a self-loop) leads to the start node, because
+        unrolling it would never end.
     """
+    time_lagged_graph = nx.DiGraph()
+    time_lagged_graph.add_node(start_node)
+    time_lagged_graph.add_edges_from((u, v) for u, v, data in graph.edges(data=True) if "time_lag" in data)
+    ancestors = nx.ancestors(time_lagged_graph, start_node) | {start_node}
+    if not nx.is_directed_acyclic_graph(time_lagged_graph.subgraph(ancestors)):
+        raise ValueError(f"Cannot unroll the graph for '{start_node}', because its ancestors contain a cycle.")
+
     new_graph = nx.DiGraph()
     queue = deque([start_node])
     lagged_node_mapping = {}  # Maps original nodes to their corresponding lagged nodes
