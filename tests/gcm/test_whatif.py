@@ -311,6 +311,33 @@ def test_given_binary_categorical_target_with_positive_class_when_estimate_ace_t
     assert ace_with_positive_class == approx(-ace_without_positive_class, abs=0.05)
 
 
+@pytest.mark.parametrize("positive_class, sign", [(False, -1), (True, 1), (None, 1)])
+def test_given_boolean_target_when_estimate_ace_then_match_fitted_probability_difference(positive_class, sign):
+    rng = np.random.default_rng(42)
+    n = 8000
+    treatment = rng.integers(0, 2, n)
+    outcome = rng.random(n) < np.where(treatment == 1, 0.8, 0.2)
+
+    causal_model = ProbabilisticCausalModel(nx.DiGraph([("T", "Y")]))
+    causal_model.set_causal_mechanism("T", EmpiricalDistribution())
+    classifier = ClassifierFCM(create_logistic_regression_classifier())
+    causal_model.set_causal_mechanism("Y", classifier)
+    fit(causal_model, pd.DataFrame({"T": treatment, "Y": outcome}))
+    p_true = classifier.estimate_probabilities(np.array([[0], [1]]))[:, 1]
+
+    np.random.seed(42)
+    ace = average_causal_effect(
+        causal_model,
+        "Y",
+        interventions_alternative={"T": lambda x: 1},
+        interventions_reference={"T": lambda x: 0},
+        num_samples_to_draw=n,
+        positive_class=positive_class,
+    )
+
+    assert ace == approx(sign * (p_true[1] - p_true[0]), abs=0.03)
+
+
 def test_given_invalid_positive_class_when_estimate_ace_then_raise_value_error():
     np.random.seed(0)
     T = np.random.choice(2, 500, replace=True)
