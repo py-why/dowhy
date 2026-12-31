@@ -95,6 +95,15 @@ class TestAddLaggedEdges(unittest.TestCase):
 
         self.assertEqual(set(new_graph.edges()), {("A_-1", "B_0")})
 
+    def test_cycle_without_time_lags_is_ignored(self):
+        graph = nx.DiGraph()
+        graph.add_edge("A", "A", time_lag=())
+        graph.add_edge("A", "B", time_lag=(1,))
+
+        new_graph = add_lagged_edges(graph, "B")
+
+        self.assertEqual(set(new_graph.edges()), {("A_-1", "B_0")})
+
 
 class TestShiftColumnsByLagUsingUnrolledGraph(unittest.TestCase):
 

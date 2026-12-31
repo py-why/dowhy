@@ -23,7 +23,8 @@ def add_lagged_edges(graph: nx.DiGraph, start_node: str) -> nx.DiGraph:
     """
     time_lagged_graph = nx.DiGraph()
     time_lagged_graph.add_node(start_node)
-    time_lagged_graph.add_edges_from((u, v) for u, v, data in graph.edges(data=True) if "time_lag" in data)
+    # The loop below never follows an edge with an empty tuple of time lags
+    time_lagged_graph.add_edges_from((u, v) for u, v, lag in graph.edges(data="time_lag", default=()) if lag != ())
     ancestors = nx.ancestors(time_lagged_graph, start_node) | {start_node}
     if not nx.is_directed_acyclic_graph(time_lagged_graph.subgraph(ancestors)):
         raise ValueError(f"Cannot unroll the graph for '{start_node}', because its ancestors contain a cycle.")
