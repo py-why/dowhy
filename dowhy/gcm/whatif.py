@@ -275,26 +275,16 @@ def average_causal_effect(
 
         class_names = target_causal_model.get_class_names(np.array([0, 1]))
 
-        if positive_class is not None:
-            if positive_class not in class_names:
-                raise ValueError(
-                    f"positive_class '{positive_class}' is not one of the known classes {class_names}. "
-                    f"Please set positive_class to one of: {class_names}"
-                )
-            # Map the user-specified positive class to 1 and the other to 0.
-            negative_class = class_names[0] if positive_class == class_names[1] else class_names[1]
-            samples_from_target_alt[samples_from_target_alt == negative_class] = 0
-            samples_from_target_alt[samples_from_target_alt == positive_class] = 1
-            samples_from_target_ref[samples_from_target_ref == negative_class] = 0
-            samples_from_target_ref[samples_from_target_ref == positive_class] = 1
-        else:
-            # Default (backward-compatible): use the model's internal class ordering.
-            # class_names[1] is treated as the positive class; its index is determined by the fitted
-            # classifier (typically alphabetical / lexicographic for string labels).
-            samples_from_target_alt[samples_from_target_alt == class_names[0]] = 0
-            samples_from_target_alt[samples_from_target_alt == class_names[1]] = 1
-            samples_from_target_ref[samples_from_target_ref == class_names[0]] = 0
-            samples_from_target_ref[samples_from_target_ref == class_names[1]] = 1
+        if positive_class is None:
+            positive_class = class_names[1]
+        elif positive_class not in class_names:
+            raise ValueError(
+                f"positive_class '{positive_class}' is not one of the known classes {class_names}. "
+                f"Please set positive_class to one of: {class_names}"
+            )
+
+        samples_from_target_alt = samples_from_target_alt == positive_class
+        samples_from_target_ref = samples_from_target_ref == positive_class
 
     return np.mean(samples_from_target_alt) - np.mean(samples_from_target_ref)
 
