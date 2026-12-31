@@ -29,6 +29,7 @@ from dowhy.gcm.ml import (
     create_linear_regressor_with_given_parameters,
     create_logistic_regression_classifier,
 )
+from dowhy.gcm.ml.prediction_model import PredictionModel
 from dowhy.gcm.ml.regression import (
     InvertibleExponentialFunction,
     InvertibleIdentityFunction,
@@ -295,3 +296,28 @@ def _generate_data_with_categorical_input():
         X2.append(tmp_value)
 
     return pd.DataFrame({"X0": X0, "X1": X1, "X2": X2})
+
+
+class _OneDimensionalPredictionModel(PredictionModel):
+    def fit(self, X, Y):
+        pass
+
+    def predict(self, X):
+        return 2 * X[:, 0]
+
+    def clone(self):
+        return _OneDimensionalPredictionModel()
+
+
+@pytest.mark.parametrize("model_class", [AdditiveNoiseModel, DiscreteAdditiveNoiseModel])
+def test_given_prediction_model_with_1d_output_when_fit_additive_noise_model_then_noise_has_one_column(model_class):
+    # Regression: 1D predictions were broadcast against the 2D target, which gave an n x n noise matrix.
+    X = np.arange(5)
+    N = np.array([0, 1, -1, 2, 0])
+    Y = 2 * X + N
+
+    causal_mechanism = model_class(_OneDimensionalPredictionModel())
+    causal_mechanism.fit(X, Y)
+
+    np.testing.assert_array_equal(causal_mechanism.estimate_noise(Y, X), N.reshape(-1, 1))
+    assert causal_mechanism.draw_samples(X.reshape(-1, 1)).shape == (5, 1)
