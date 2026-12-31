@@ -120,13 +120,46 @@ class RegressionDiscontinuityEstimator(CausalEstimator):
             }
         )
         self.logger.debug(self._local_df)
+
+        # Local linear regression discontinuity.  Using the raw running variable as
+        # the instrument made any slope in the outcome look like part of the jump
+        # (issue #1932).  Instead, allow the outcome to have its own linear slope on
+        # each side of the threshold and use the threshold indicator as the
+        # instrument for treatment (fuzzy RD).  Residualising outcome and treatment
+        # on the side-specific linear controls
+        #   [1, r - threshold, 1(r >= threshold) * (r - threshold)]
+        # makes the binary Wald ratio equal to the jump in outcome divided by the
+        # jump in treatment at the threshold.
+        centered_rd = np.asarray(local_rd_variable, dtype=float) - self.rd_threshold_value
+        threshold_indicator = (centered_rd >= 0).astype(float)
+        controls = np.column_stack(
+            [
+                np.ones(len(centered_rd)),
+                centered_rd,
+                threshold_indicator * centered_rd,
+            ]
+        )
+        outcome_name = self._target_estimand.outcome_variable[0]
+        treatment_name = self._target_estimand.treatment_variable[0]
+        local_y = np.asarray(local_outcome_variable, dtype=float)
+        local_t = np.asarray(local_treatment_variable, dtype=float)
+        resid_y = local_y - controls @ np.linalg.lstsq(controls, local_y, rcond=None)[0]
+        resid_t = local_t - controls @ np.linalg.lstsq(controls, local_t, rcond=None)[0]
+        self._local_iv_df = pd.DataFrame(
+            {
+                "local_rd_variable": threshold_indicator,
+                treatment_name: resid_t,
+                outcome_name: resid_y,
+            }
+        )
+
         self.iv_estimator = InstrumentalVariableEstimator(
             self._target_estimand,
             test_significance=self._significance_test,
             iv_instrument_name="local_rd_variable",
         )
 
-        self.iv_estimator.fit(self._local_df)
+        self.iv_estimator.fit(self._local_iv_df)
 
         return self
 
@@ -143,7 +176,7 @@ class RegressionDiscontinuityEstimator(CausalEstimator):
         self._control_value = control_value
 
         est = self.iv_estimator.estimate_effect(
-            self._local_df,
+            self._local_iv_df,
             treatment_value=treatment_value,
             control_value=control_value,
             target_units=target_units,
