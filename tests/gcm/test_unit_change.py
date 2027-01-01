@@ -1,3 +1,5 @@
+from itertools import permutations
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -6,16 +8,51 @@ from sklearn.ensemble import RandomForestRegressor as RFR
 from sklearn.exceptions import NotFittedError
 from sklearn.linear_model import LinearRegression
 
+from dowhy.gcm import unit_change
 from dowhy.gcm.ml.regression import SklearnRegressionModel
-from dowhy.gcm.shapley import ShapleyConfig
+from dowhy.gcm.shapley import ShapleyApproximationMethods, ShapleyConfig
 from dowhy.gcm.unit_change import (
     SklearnLinearRegressionModel,
-    unit_change,
     unit_change_linear,
     unit_change_linear_input_only,
     unit_change_nonlinear,
     unit_change_nonlinear_input_only,
 )
+
+
+@pytest.mark.parametrize("reverse", [False, True], ids=["linear-to-forest", "forest-to-linear"])
+def test_unit_change_with_mixed_mechanisms(reverse):
+    background = pd.DataFrame({"A": [-1, 0, 1, 2], "B": [0, 2, -1, 1]})
+    foreground = pd.DataFrame({"A": [1, -1, 2, 0], "B": [1, -1, 0, 2]})
+    linear = SklearnLinearRegressionModel(LinearRegression())
+    forest = SklearnRegressionModel(RFR(n_estimators=10, random_state=42))
+    a, b = background.to_numpy().T
+    linear.fit(background.to_numpy(), 2 * a + 3 * b + 1)
+    a, b = foreground.to_numpy().T
+    forest.fit(foreground.to_numpy(), 3 * a + 2 * b + 2 * a * b - 1)
+
+    config = ShapleyConfig(ShapleyApproximationMethods.EXACT, n_jobs=1)
+    background_model, foreground_model = (forest, linear) if reverse else (linear, forest)
+    actual = unit_change(background, foreground, ["A", "B"], background_model, foreground_model, config)
+
+    expected = pd.DataFrame(0.0, index=background.index, columns=["A", "B", "f"])
+    initial = background_model.predict(background.to_numpy()).ravel()
+    for order in permutations(expected.columns):
+        inputs = background.copy()
+        model = background_model
+        previous = initial
+        for player in order:
+            if player == "f":
+                model = foreground_model
+            else:
+                inputs[player] = foreground[player]
+            current = model.predict(inputs.to_numpy()).ravel()
+            expected[player] += (current - previous) / 6
+            previous = current
+
+    pd.testing.assert_frame_equal(actual, expected)
+    final = foreground_model.predict(foreground.to_numpy()).ravel()
+    np.testing.assert_allclose(actual.sum(axis=1), final - initial, atol=1e-12)
 
 
 @flaky(max_runs=5)

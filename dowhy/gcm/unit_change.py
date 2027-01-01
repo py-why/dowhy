@@ -61,8 +61,10 @@ def unit_change(
     :param shapley_config: The configuration for calculating Shapley values.
     :return: A dataframe containing the contributions of each input and optionally the mechanism to the change in the output values of the deterministic mechanism(s) for given inputs.
     """
-    if foreground_mechanism:
-        if isinstance(background_mechanism, LinearPredictionModel):
+    if foreground_mechanism is not None:
+        if isinstance(background_mechanism, LinearPredictionModel) and isinstance(
+            foreground_mechanism, LinearPredictionModel
+        ):
             return unit_change_linear(
                 background_mechanism, background_df, foreground_mechanism, foreground_df, input_column_names
             )
