@@ -75,6 +75,35 @@ class TestAddLaggedEdges(unittest.TestCase):
         self.assertEqual(len(new_graph.nodes()), 0)
         self.assertEqual(len(new_graph.edges()), 0)
 
+    def test_cyclic_graph_raises_error(self):
+        # Regression: a cycle leading to the start node used to cause an infinite loop.
+        for cycle in ([("A", "A")], [("A", "C"), ("C", "A")]):
+            graph = nx.DiGraph()
+            graph.add_edge("A", "B", time_lag=(1,))
+            graph.add_edges_from(cycle, time_lag=(1,))
+
+            with self.assertRaisesRegex(ValueError, "contain a cycle"):
+                add_lagged_edges(graph, "B")
+
+    def test_cycle_that_does_not_lead_to_start_node_is_ignored(self):
+        graph = nx.DiGraph()
+        graph.add_edge("A", "B", time_lag=(1,))
+        graph.add_edge("B", "C", time_lag=(1,))
+        graph.add_edge("C", "C", time_lag=(1,))
+
+        new_graph = add_lagged_edges(graph, "B")
+
+        self.assertEqual(set(new_graph.edges()), {("A_-1", "B_0")})
+
+    def test_cycle_without_time_lags_is_ignored(self):
+        graph = nx.DiGraph()
+        graph.add_edge("A", "A", time_lag=())
+        graph.add_edge("A", "B", time_lag=(1,))
+
+        new_graph = add_lagged_edges(graph, "B")
+
+        self.assertEqual(set(new_graph.edges()), {("A_-1", "B_0")})
+
 
 class TestShiftColumnsByLagUsingUnrolledGraph(unittest.TestCase):
 
