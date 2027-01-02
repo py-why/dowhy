@@ -189,8 +189,8 @@ def _get_sorted_parent_nodes(parent_node_candidates: list) -> list:
                 f"'{candidate_node_name}' collides with an allowed function name and will not be treated as a parent "
                 f"node. If it is meant to be a parent, rename it to avoid the collision."
             )
-    parent_nodes.sort()
-    return parent_nodes
+    # A parent can appear several times in one expression, but it is a single edge (and data column) in the graph.
+    return sorted(set(parent_nodes))
 
 
 def _add_undefined_nodes_info(causal_nodes_info: dict, present_nodes: list) -> None:
