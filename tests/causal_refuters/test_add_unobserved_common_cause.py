@@ -889,3 +889,129 @@ def test_add_unobserved_common_cause_keeps_supplied_propensity_scores_when_treat
     refute = _refute(model, identified_estimand, estimate, kappa_t=0.0, kappa_y=0.0)
 
     assert refute.new_effect == pytest.approx(estimate.value, rel=1e-6)
+
+
+@pytest.mark.econml
+def test_non_parametric_sensitivity_phi_uses_outcome_score():
+    """Influence functions for theta_+ and theta_- must include nu^2 * psi_{sigma^2}."""
+    from dowhy.causal_refuters.non_parametric_sensitivity_analyzer import NonParametricSensitivityAnalyzer
+
+    analyzer = NonParametricSensitivityAnalyzer(theta_s=1.5)
+    analyzer.sigma_2 = 4.0
+    analyzer.nu_2 = 9.0
+    analyzer.S2 = analyzer.sigma_2 * analyzer.nu_2
+    analyzer.S = np.sqrt(analyzer.S2)
+    analyzer.neyman_orthogonal_score_theta = np.array([0.5, -0.5, 1.0, -1.0])
+    analyzer.neyman_orthogonal_score_treatment = np.array([1.0, -1.0, 2.0, -2.0])
+    analyzer.neyman_orthogonal_score_outcome = np.array([-3.0, 2.0, 4.0, -3.0])
+
+    cg, calpha = 0.6, 0.8
+    phi_lower, phi_upper = analyzer.get_phi_lower_upper(Cg=cg, Calpha=calpha)
+
+    bound_score = ((cg * calpha) / (2 * analyzer.S)) * (
+        analyzer.sigma_2 * analyzer.neyman_orthogonal_score_treatment
+        + analyzer.nu_2 * analyzer.neyman_orthogonal_score_outcome
+    )
+    np.testing.assert_allclose(phi_upper, analyzer.neyman_orthogonal_score_theta + bound_score)
+    np.testing.assert_allclose(phi_lower, analyzer.neyman_orthogonal_score_theta - bound_score)
+
+
+@pytest.mark.econml
+def test_non_parametric_sensitivity_phi_when_treatment_score_is_zero():
+    """With constant propensity (psi_{nu^2} == 0), outcome residual variance still contributes to phi."""
+    from dowhy.causal_refuters.non_parametric_sensitivity_analyzer import NonParametricSensitivityAnalyzer
+
+    analyzer = NonParametricSensitivityAnalyzer(theta_s=2.0)
+    analyzer.sigma_2 = 5.0
+    analyzer.nu_2 = 4.0
+    analyzer.S2 = analyzer.sigma_2 * analyzer.nu_2
+    analyzer.S = np.sqrt(analyzer.S2)
+    analyzer.neyman_orthogonal_score_theta = np.array([1.0, -1.0, 2.0, -2.0])
+    analyzer.neyman_orthogonal_score_treatment = np.zeros(4)
+    analyzer.neyman_orthogonal_score_outcome = np.array([3.0, -2.0, 5.0, -6.0])
+
+    cg, calpha = 0.5, 0.5
+    phi_lower, phi_upper = analyzer.get_phi_lower_upper(Cg=cg, Calpha=calpha)
+
+    expected_delta = ((cg * calpha) / (2 * analyzer.S)) * analyzer.nu_2 * analyzer.neyman_orthogonal_score_outcome
+    np.testing.assert_allclose(phi_upper - analyzer.neyman_orthogonal_score_theta, expected_delta)
+    np.testing.assert_allclose(analyzer.neyman_orthogonal_score_theta - phi_lower, expected_delta)
+
+
+@pytest.mark.econml
+def test_non_parametric_sensitivity_confidence_bounds_scale_equivariant():
+    """Rescaling outcome Y by c > 0 must scale sensitivity confidence bounds by c."""
+    from sklearn.linear_model import LinearRegression, LogisticRegression
+
+    from dowhy.causal_refuters.non_parametric_sensitivity_analyzer import NonParametricSensitivityAnalyzer
+
+    rng = np.random.default_rng(123)
+    n = 300
+    w = pd.DataFrame({"W0": rng.normal(size=n), "W1": rng.normal(size=n)})
+    propensity = expit(0.8 * w["W0"].to_numpy() - 0.5 * w["W1"].to_numpy())
+    t = pd.DataFrame({"v0": rng.binomial(1, propensity)})
+    y_vals = 2.0 * t["v0"].to_numpy() + 1.5 * w["W0"].to_numpy() + rng.normal(scale=0.5, size=n)
+
+    def run_for_scale(scale: float):
+        analyzer = NonParametricSensitivityAnalyzer(
+            theta_s=2.0 * scale,
+            plugin_reisz=True,
+            num_splits=3,
+            effect_strength_treatment=0.25,
+            effect_strength_outcome=0.25,
+            observed_common_causes=w,
+            treatment=t,
+            outcome=pd.DataFrame({"y": y_vals * scale}),
+            g_s_estimator_list=[LinearRegression()],
+            g_s_estimator_param_list=[{}],
+            alpha_s_estimator_list=[LogisticRegression(C=1.0)],
+            alpha_s_estimator_param_list=[{}],
+        )
+        analyzer.check_sensitivity(plot=False)
+        return analyzer
+
+    a1 = run_for_scale(1.0)
+    a10 = run_for_scale(10.0)
+
+    r1 = a1.results.iloc[0]
+    r10 = a10.results.iloc[0]
+    assert r10["lower_confidence_bound"] == pytest.approx(10.0 * r1["lower_confidence_bound"], rel=1e-6)
+    assert r10["upper_confidence_bound"] == pytest.approx(10.0 * r1["upper_confidence_bound"], rel=1e-6)
+
+
+@pytest.mark.econml
+def test_non_parametric_sensitivity_influence_function_matches_empirical_variance():
+    """Asymptotic variance E[phi_upper^2] should match empirical sampling variance of theta_upper."""
+    from dowhy.causal_refuters.non_parametric_sensitivity_analyzer import NonParametricSensitivityAnalyzer
+
+    rng = np.random.default_rng(7)
+    cg, calpha = 0.7, 0.7
+    n_mc, n_draws = 400, 3000
+    t_draws = rng.binomial(1, 0.5, size=(n_draws, n_mc))
+    eps_draws = rng.standard_t(df=5, size=(n_draws, n_mc)) * 2.0
+    alpha_draws = np.where(t_draws == 1, 2.0, -2.0)
+
+    theta_hats = 2.0 + np.mean(alpha_draws * eps_draws, axis=1)
+    sigma2_hats = np.mean(eps_draws**2, axis=1)
+    nu2_const = 4.0
+    theta_uppers = theta_hats + cg * calpha * np.sqrt(sigma2_hats * nu2_const)
+    empirical_asymp_var = n_mc * np.var(theta_uppers, ddof=1)
+
+    n_pop = 200000
+    t_pop = rng.binomial(1, 0.5, size=n_pop)
+    eps_pop = rng.standard_t(df=5, size=n_pop) * 2.0
+    alpha_pop = np.where(t_pop == 1, 2.0, -2.0)
+
+    analyzer = NonParametricSensitivityAnalyzer(theta_s=2.0)
+    analyzer.nu_2 = nu2_const
+    analyzer.sigma_2 = np.mean(eps_pop**2)
+    analyzer.S2 = analyzer.nu_2 * analyzer.sigma_2
+    analyzer.S = np.sqrt(analyzer.S2)
+    analyzer.neyman_orthogonal_score_outcome = eps_pop**2 - analyzer.sigma_2
+    analyzer.neyman_orthogonal_score_treatment = np.zeros(n_pop)
+    analyzer.neyman_orthogonal_score_theta = alpha_pop * eps_pop
+
+    _, phi_upper = analyzer.get_phi_lower_upper(Cg=cg, Calpha=calpha)
+    theoretical_asymp_var = np.mean(phi_upper**2)
+
+    assert theoretical_asymp_var == pytest.approx(empirical_asymp_var, rel=0.05)
