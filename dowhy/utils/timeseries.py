@@ -203,7 +203,8 @@ def create_graph_from_networkx_array(array: np.ndarray, var_names: list) -> nx.D
                     if graph.has_edge(var_names[i], var_names[j]):
                         # Append the time lag to the existing tuple
                         current_time_lag = graph[var_names[i]][var_names[j]].get("time_lag", ())
-                        graph[var_names[i]][var_names[j]]["time_lag"] = current_time_lag + (t,)
+                        if t not in current_time_lag:
+                            graph[var_names[i]][var_names[j]]["time_lag"] = current_time_lag + (t,)
                     else:
                         # Create a new edge with a tuple containing the time lag
                         graph.add_edge(var_names[i], var_names[j], time_lag=(t,))
@@ -212,7 +213,8 @@ def create_graph_from_networkx_array(array: np.ndarray, var_names: list) -> nx.D
                     if graph.has_edge(var_names[j], var_names[i]):
                         # Append the time lag to the existing tuple
                         current_time_lag = graph[var_names[j]][var_names[i]].get("time_lag", ())
-                        graph[var_names[j]][var_names[i]]["time_lag"] = current_time_lag + (t,)
+                        if t not in current_time_lag:
+                            graph[var_names[j]][var_names[i]]["time_lag"] = current_time_lag + (t,)
                     else:
                         # Create a new edge with a tuple containing the time lag
                         graph.add_edge(var_names[j], var_names[i], time_lag=(t,))
