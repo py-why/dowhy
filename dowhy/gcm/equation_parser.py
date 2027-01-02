@@ -27,6 +27,8 @@ _STOCHASTIC_MODEL_TYPES = {
 }
 _NOISE_MODEL_PATTERN = r"^\s*([\w]+)\(([^)]*)\)\s*$"
 _NODE_NAME_PATTERN = r"[a-zA-Z_]\w*"
+# Skip letters that belong to a number, e.g. the exponent in "1e-3 * X".
+_NODE_NAME_IN_EXPRESSION_PATTERN = rf"(?<![\w.]){_NODE_NAME_PATTERN}"
 _UNKNOWN_MODEL_PATTERN = rf"\s*\b{_NODE_NAME_PATTERN}(?:\s*,\s*{_NODE_NAME_PATTERN})*\b"
 _allowed_callables = {}
 _np_functions = {func: getattr(np, func) for func in dir(np) if callable(getattr(np, func))}
@@ -104,7 +106,7 @@ def create_causal_model_from_equations(node_equations: str) -> StructuralCausalM
             else:
                 custom_func, noise_eq = expression.rsplit("+", 1)
                 # Find all node names in the expression string.
-                parent_node_candidates = re.findall(_NODE_NAME_PATTERN, custom_func)
+                parent_node_candidates = re.findall(_NODE_NAME_IN_EXPRESSION_PATTERN, custom_func)
                 parent_nodes = _get_sorted_parent_nodes(parent_node_candidates)
                 _add_parent_nodes_to_graph(causal_graph, parent_nodes, node_name)
                 noise_model_name, parsed_args = _extract_noise_model_components(noise_eq)
