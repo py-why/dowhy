@@ -123,9 +123,9 @@ class PostNonlinearModel(InvertibleFunctionalCausalModel):
         """
         target_samples, parent_samples = shape_into_2d(target_samples, parent_samples)
 
-        return self._invertible_function.evaluate_inverse(target_samples) - self._prediction_model.predict(
-            parent_samples
-        )
+        predictions = shape_into_2d(self._prediction_model.predict(parent_samples))
+
+        return self._invertible_function.evaluate_inverse(target_samples) - predictions
 
     def draw_noise_samples(self, num_samples: int) -> np.ndarray:
         """Draws samples from the noise distribution N.
@@ -239,7 +239,7 @@ class DiscreteAdditiveNoiseModel(AdditiveNoiseModel):
             raise ValueError("Noise values have to be discrete!")
 
         parent_samples, noise_samples = shape_into_2d(parent_samples, noise_samples)
-        predictions = shape_into_2d(self._rounded_prediction(parent_samples))
+        predictions = self._rounded_prediction(parent_samples)
 
         return predictions + noise_samples
 
@@ -252,7 +252,7 @@ class DiscreteAdditiveNoiseModel(AdditiveNoiseModel):
         return target_samples - self._rounded_prediction(parent_samples)
 
     def _rounded_prediction(self, X: np.ndarray) -> np.ndarray:
-        return np.round(self._prediction_model.predict(X).astype(float)).astype(np.int64)
+        return shape_into_2d(np.round(self._prediction_model.predict(X).astype(float)).astype(np.int64))
 
     def clone(self):
         return DiscreteAdditiveNoiseModel(
